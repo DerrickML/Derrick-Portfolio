@@ -1,6 +1,6 @@
 # Derrick L. Mayiku — Personal Portfolio
 
-A dynamic personal portfolio showcasing skills, experience, and projects. Built with **Express.js** and vanilla frontend, featuring a data-driven architecture with a built-in **admin panel** for real-time content management.
+Next.js and TypeScript render the public portfolio. Express 5 handles the editor, publishing, uploads, email and reminders. MySQL remains the single source of truth. No second API domain is needed.
 
 🔗 **Live**: [derrickml.com](https://derrickml.com)
 
@@ -9,7 +9,7 @@ A dynamic personal portfolio showcasing skills, experience, and projects. Built 
 ## ✨ Features
 
 - **Dynamic Content** — Portfolio content, public section labels, navigation labels, imagery, projects, and contact UI copy are rendered from MySQL-backed APIs
-- **Admin Dashboard** — Password-protected panel at `/admin.html` to edit content, site settings, SMTP settings, images, and admin password
+- **Admin Dashboard** — Sign in at `/admin` to manage projects, Insights, appearance, media, mail, subscriptions and account settings.
 - **Testimonials** — Loaded from a configurable external JSON/Google Sheets API
 - **Contact Form** — Server-side email delivery via configurable Nodemailer SMTP with CAPTCHA protection
 - **Private Subscription Tracker** — Admin-only renewal tracking for domains, SaaS tools, hosting, and client services with configurable email reminders
@@ -141,7 +141,19 @@ npx nodemon
 npm start
 ```
 
-The server starts on **http://localhost:3003**.
+Express starts on **http://127.0.0.1:3003**. It still serves the original frontend as a fallback.
+In a second terminal run `npm ci --prefix web` and `npm --prefix web run dev`, then open
+**http://127.0.0.1:3188** or **http://127.0.0.1:3188/admin**. Use that exact loopback hostname
+for same-origin development. Set PORTFOLIO_API in the web process if the backend port changes.
+Never copy the backend credentials into the Next.js project.
+
+Run `npm test`, `npm --prefix web run build` and `npm --prefix web test` before a release.
+The last command launches the built application on port 3198 against a disposable API.
+Optional `npm --prefix web run test:browser` uses Chrome on Windows or Playwright Chromium on Linux,
+reads the public portfolio from derrickml.com and tests an isolated local editor on synthetic credentials.
+It needs port 3197 free. Screenshots go under ignored tmp/. It does not publish to the live site.
+The web build uses artwork and licensed DM Sans and signature fonts from mockup/assets.
+See [deployment](docs/webdock/README.md) for the two production services.
 
 ---
 
@@ -151,6 +163,7 @@ The server starts on **http://localhost:3003**.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
+| `GET` | `/api/public/portfolio` | Public render snapshot, excluding private settings and unpublished articles |
 | `GET` | `/api/portfolio/:section` | Get portfolio data (`profile`, `skills`, `interests`, `resume`, `contact`, `projects`) |
 | `GET` | `/api/settings/public` | Get public-safe image and analytics settings |
 | `GET` | `/api/site` | Get public site navigation, labels, visibility, and testimonials config |

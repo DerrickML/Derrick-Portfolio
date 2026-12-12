@@ -35,3 +35,7 @@ jobs:
           DB_USER: tester
           DB_PASSWORD: disposable-test-password
           DB_NAME: portfolio_test_ci
+      - run: npm ci --prefix web
+      - run: npm audit --prefix web --audit-level=high
+      - run: npm --prefix web run build
+      - run: npm --prefix web test

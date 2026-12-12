@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Derrick Mayiku | Software Engineer</title>
+  <link rel="stylesheet" href="../public/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="design.css">
+  <script src="portfolio.js" defer></script>
+</head>
+<body>
+  <a href="#intro" class="skip">Skip to introduction</a>
+  <header>
+    <div class="wrap bar">
+      <a class="mark" href="#home" aria-label="Derrick Mayiku, home">DM<span>.</span></a>
+      <nav id="navigation" aria-label="Primary">
+        <a href="#home" aria-current="location">Home</a>
+        <a href="#work">Work</a>
+        <a href="#about">About</a>
+        <a href="#experience">Experience</a>
+      </nav>
+      <a class="talk pill" href="#contact">Let's talk <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+      <button id="menu" type="button" aria-label="Open navigation" aria-controls="navigation" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button>
+    </div>
+  </header>
+
+  <main id="home">
+    <section class="intro" id="intro" aria-labelledby="name">
+      <div class="wrap cover">
+        <div class="lead">
+          <div class="location"><i class="bi bi-geo-alt" aria-hidden="true"></i> Kampala, Uganda <span></span> <time id="clock">EAT</time></div>
+          <h1 id="name">Derrick<br>Mayiku<span>.</span></h1>
+          <p><strong>Full-stack software engineer</strong> building web platforms and connected systems.</p>
+          <div class="actions">
+            <a class="primary pill" href="#work">View my work <i class="bi bi-arrow-down" aria-hidden="true"></i></a>
+            <button type="button" class="resume-link" data-open="resume"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> R&eacute;sum&eacute;</button>
+          </div>
+          <div class="profiles">
+            <a href="https://github.com/DerrickML" target="_blank" rel="noopener" aria-label="GitHub" title="GitHub"><i class="bi bi-github" aria-hidden="true"></i></a>
+            <a href="https://www.linkedin.com/in/derrick-l-mayiku/" target="_blank" rel="noopener" aria-label="LinkedIn" title="LinkedIn"><i class="bi bi-linkedin" aria-hidden="true"></i></a>
+            <a href="https://x.com/mayikuderrick" target="_blank" rel="noopener" aria-label="X" title="X"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>
+          </div>
+        </div>
+        <div class="art">
+          <img class="paint" src="assets/cobalt.png" width="1254" height="1254" alt="">
+          <img class="portrait" src="assets/portrait.webp" width="686" height="840" alt="Derrick Mayiku" fetchpriority="high">
+          <span class="signature" aria-hidden="true">Derrick M.</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="work" class="band wrap" aria-labelledby="work-title">
+      <div class="section-head">
+        <h2 id="work-title">Selected work<span>.</span></h2>
+        <div class="filters" role="group" aria-label="Filter projects">
+          <button type="button" aria-pressed="true" data-filter="all">All</button>
+          <button type="button" aria-pressed="false" data-filter="iot">IoT</button>
+          <button type="button" aria-pressed="false" data-filter="web">Web</button>
+        </div>
+      </div>
+      <div class="projects">
+        <article data-category="iot">
+          <div class="visual"><img src="assets/irrigation.png" width="1536" height="1024" alt="Concept illustration of a soil sensor beside a drip irrigation line"></div>
+          <div class="project-line">
+            <div><p class="meta">IoT &nbsp; / &nbsp; Agriculture</p><h3><button type="button" data-open="irrigation">Smart Irrigation System</button></h3></div>
+            <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+          </div>
+          <p>Combining soil and weather data to reduce water use on pilot farms in Eastern Uganda.</p>
+        </article>
+        <article data-category="web">
+          <div class="visual web-preview" aria-hidden="true">
+            <div class="browser">
+              <div class="browser-bar"><i></i><i></i><i></i><span>derrickml.com</span></div>
+              <div class="screen">
+                <b>Derrick L. Mayiku</b><span>Full-stack software engineer</span>
+                <small>Home &nbsp; &nbsp; About &nbsp; &nbsp; Resume &nbsp; &nbsp; Projects</small>
+              </div>
+            </div>
+          </div>
+          <div class="project-line">
+            <div><p class="meta">Web &nbsp; / &nbsp; Content management</p><h3><button type="button" data-open="website">Portfolio &amp; CMS</button></h3></div>
+            <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+          </div>
+          <p>A public portfolio and private publishing workspace, built with Express and MySQL.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="about" id="about" aria-labelledby="about-title">
+      <div class="wrap band columns">
+        <h2 id="about-title">About me<span>.</span></h2>
+        <div class="story">
+          <p>I work on both sides of the screen, from the interfaces people use to the systems that keep them running.</p>
+          <p>Based in Kampala, I build web applications, design APIs and work with connected devices. My projects have taken me from agricultural sensors to IT infrastructure for renewable energy and vocational assessment in Uganda.</p>
+          <dl>
+            <div><dt>Web</dt><dd>JavaScript, Node.js, Express, PHP</dd></div>
+            <div><dt>Systems</dt><dd>Linux, Nginx, MySQL, MongoDB</dd></div>
+            <div><dt>Hardware</dt><dd>Arduino, Raspberry Pi, LoRa, MQTT</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap band columns" id="experience" aria-labelledby="career-title">
+      <div>
+        <h2 id="career-title">Experience<span>.</span></h2>
+        <button type="button" class="resume-link" data-open="resume">Full r&eacute;sum&eacute; <i class="bi bi-arrow-up-right" aria-hidden="true"></i></button>
+      </div>
+      <div class="roles">
+        <details open>
+          <summary><span><small>Jul 2026 &ndash; Present</small>Principal IT Officer</span><i class="bi bi-plus-lg" aria-hidden="true"></i></summary>
+          <p>Uganda Vocational and Technical Assessment Board</p>
+          <p>I coordinate the development and implementation of IT policies, standards and plans for the board.</p>
+        </details>
+        <details>
+          <summary><span><small>Aug 2024 &ndash; Present</small>Principal Systems Lead</span><i class="bi bi-plus-lg" aria-hidden="true"></i></summary>
+          <p>National Renewable Energy Platform</p>
+          <p>I oversee IT infrastructure and systems supporting Uganda's renewable energy initiatives.</p>
+        </details>
+        <details>
+          <summary><span><small>Jul 2023 &ndash; Aug 2024</small>Software Engineer</span><i class="bi bi-plus-lg" aria-hidden="true"></i></summary>
+          <p>Crownzcom Ltd</p>
+          <p>I designed server-side application architecture and built APIs.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer id="contact">
+    <div class="wrap band">
+      <h2>Let's talk<span>.</span></h2>
+      <div class="mail">
+        <a href="mailto:d.maiku@derrickml.com">d.maiku@derrickml.com <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+        <button type="button" id="copy" aria-label="Copy email address" title="Copy email address"><i class="bi bi-clipboard" aria-hidden="true"></i></button>
+        <span role="status" id="copy-status"></span>
+      </div>
+      <div class="footline"><span>&copy; <span id="year">2026</span> Derrick Mayiku</span><a href="#home">Back to top <i class="bi bi-arrow-up" aria-hidden="true"></i></a></div>
+    </div>
+  </footer>
+
+  <dialog id="irrigation" aria-labelledby="irrigation-title">
+    <div class="sheet">
+      <form method="dialog"><button aria-label="Close project" title="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button></form>
+      <p class="meta">IoT &nbsp; / &nbsp; 2023 &ndash; 2024</p>
+      <h2 id="irrigation-title">Smart Irrigation System<span>.</span></h2>
+      <figure><img src="assets/irrigation.png" alt="A soil sensor and drip irrigation pipe" width="1536" height="1024"><figcaption>Concept illustration</figcaption></figure>
+      <h3>The challenge</h3>
+      <p>How can a farmer decide when to irrigate if the soil is still wet or rain is expected?</p>
+      <h3>What I built</h3>
+      <p>Arduino sensors measure soil moisture and send readings over LoRa to a Raspberry Pi gateway. The backend combines the readings with weather data to automate watering. A Node.js dashboard shows readings and alerts.</p>
+      <h3>Pilot results</h3>
+      <p>Water consumption fell by 35% on pilot farms in Eastern Uganda. The LoRa network covered a two-kilometre radius.</p>
+    </div>
+  </dialog>
+  <dialog id="website" aria-labelledby="web-title">
+    <div class="sheet">
+      <form method="dialog"><button aria-label="Close project" title="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button></form>
+      <p class="meta">Web &nbsp; / &nbsp; 2024 &ndash; Present</p>
+      <h2 id="web-title">Portfolio &amp; CMS<span>.</span></h2>
+      <img src="assets/hero.webp" alt="The original portfolio's monochrome hero artwork" width="2100" height="1226">
+      <h3>The challenge</h3>
+      <p>Updating a project or rewriting a biography shouldn't require a software release.</p>
+      <h3>What I built</h3>
+      <p>I paired an Express website with a private editor for drafts, media uploads and publishing. The editor keeps earlier revisions in MySQL and warns when another session has changed the same content.</p>
+      <div class="actions"><a class="primary pill" href="https://derrickml.com/" target="_blank" rel="noopener">Live website <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a>
+      <a href="https://github.com/DerrickML/Derrick-Portfolio" target="_blank" rel="noopener">Source code <i class="bi bi-github" aria-hidden="true"></i></a></div>
+    </div>
+  </dialog>
+  <dialog id="resume" aria-labelledby="resume-title">
+    <div class="sheet">
+      <form method="dialog"><button aria-label="Close resume" title="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button></form>
+      <p class="meta">Software engineer</p>
+      <h2 id="resume-title">Derrick Locha Mayiku<span>.</span></h2>
+      <p>Kampala, Uganda &nbsp; / &nbsp; d.maiku@derrickml.com</p>
+      <button class="primary pill" type="button" id="print"><i class="bi bi-printer" aria-hidden="true"></i> Print r&eacute;sum&eacute;</button>
+      <h3>Experience</h3>
+      <div id="career"></div>
+      <div class="entry"><small>Mar 2022 &ndash; Jul 2023</small><h4>Volunteer, IT and Systems Support</h4><p>National Renewable Energy Platform</p></div>
+      <div class="entry"><small>Feb 2021 &ndash; Dec 2021</small><h4>AgriOT Team Lead</h4><p>World Food Programme NextGen Innovation &amp; DTU Skylab FoodLab</p></div>
+      <div class="entry"><small>May &ndash; Aug 2019</small><h4>Student Intern, ICT</h4><p>Parliament of the Republic of Uganda</p></div>
+      <h3>Education</h3>
+      <div class="entry"><small>2022 &ndash; 2024</small><h4>Master of Computer Applications, Distinction</h4><p>JAIN University, Bengaluru</p></div>
+      <div class="entry"><small>2017 &ndash; 2021</small><h4>BSc in Computer Science, Honours</h4><p>Makerere University, Kampala</p></div>
+    </div>
+  </dialog>
+</body>
+</html>

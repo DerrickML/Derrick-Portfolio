@@ -17,7 +17,7 @@ let subscriptionsData = {
   summary: {},
 };
 const sortableInstances = [];
-const siteSectionOrder = ['about', 'skills', 'interests', 'testimonials', 'resume', 'projects', 'contact'];
+const siteSectionOrder = ['about', 'skills', 'interests', 'testimonials', 'resume', 'projects', 'insights', 'contact'];
 let csrfToken = '';
 let dataLoaded = false;
 let activeSection = 'overview';
@@ -271,7 +271,7 @@ const resources = [...publicSections, 'settings', 'site', 'subscriptions'];
 const unavailable = new Map();
 function resourcePanels(section) {
   const ids = section === 'settings' ? ['settings-media', 'settings-email']
-    : section === 'site' ? ['settings-site', 'settings-labels'] : [section];
+    : section === 'site' ? ['settings-site', 'settings-labels', 'settings-design', 'settings-insights'] : [section];
   return ids.map(id => document.getElementById('panel-' + id));
 }
 
@@ -377,12 +377,13 @@ function collectProfile() {
 function populateSkills(data) {
   const list = document.getElementById('skills-list');
   list.innerHTML = '';
-  (data || []).forEach(s => addSkill(s.name, s.percentage));
+  (data || []).forEach(s => addSkill(s.name, s.percentage, s.group));
 }
 
 function collectSkills() {
-  return collectDynamicItems('skills-list', ['name', 'percentage']).map(s => ({
+  return collectDynamicItems('skills-list', ['name', 'percentage', 'group']).map(s => ({
     name: s.name,
+    group: s.group,
     percentage: parseInt(s.percentage, 10) || 0,
   }));
 }
@@ -826,8 +827,40 @@ async function saveSettings() {
   return saveResource('settings');
 }
 
+const articleFields = ['title', 'slug', 'date', 'image', 'summary', 'body'];
+function addArticle(article = {}) {
+  const row = document.createElement('div');
+  row.className = 'dynamic-item';
+  row.innerHTML = '<button type="button" class="btn btn-outline-danger remove-btn" aria-label="Remove article"><i class="bi bi-x"></i></button>';
+  for (const key of articleFields) {
+    const label = document.createElement('label');
+    label.className = 'form-label d-block mt-2';
+    label.textContent = ({ slug: 'URL slug', image: 'Cover image URL or assets/ path', body: 'Article text' })[key] || key[0].toUpperCase() + key.slice(1);
+    const input = document.createElement(['summary', 'body'].includes(key) ? 'textarea' : 'input');
+    if (key === 'date') input.type = 'date';
+    if (key === 'body') input.rows = 10;
+    input.className = 'form-control';
+    input.dataset.field = key;
+    input.value = article[key] || '';
+    label.append(input);
+    row.append(label);
+  }
+  row.insertAdjacentHTML('beforeend', '<label><input type="checkbox" class="form-check-input" data-field="published"> Publish on site</label>');
+  row.querySelector('[data-field="published"]').checked = article.published === true;
+  document.getElementById('site-insights').append(row);
+  return row;
+}
+document.getElementById('add-insight').addEventListener('click', () => {
+  addArticle().querySelector('input').focus();
+  trackChanges();
+});
+
 function populateSite(site) {
   currentSite = site || {};
+  const design = { timezone: 'Africa/Kampala', theme: 'system', accent: 'cobalt', ...currentSite.design };
+  document.querySelectorAll('[data-design]').forEach(el => { el.value = design[el.dataset.design] || ''; });
+  document.getElementById('site-insights').replaceChildren();
+  (currentSite.insights || []).forEach(addArticle);
   renderSiteNavigation(currentSite.navigation || []);
   renderSiteSections(currentSite.sections || {});
 
@@ -946,6 +979,10 @@ function collectSite() {
   return {
     navigation,
     sections,
+    design: Object.fromEntries([...document.querySelectorAll('[data-design]')].map(el => [el.dataset.design, el.value.trim()])),
+    insights: collectDynamicItems('site-insights', articleFields).map((article, i) => ({
+      ...article, published: document.querySelectorAll('#site-insights [data-field="published"]')[i].checked,
+    })),
     contactBoxes: {
       addressTitle: document.getElementById('site-contact-address-title').value,
       socialTitle: document.getElementById('site-contact-social-title').value,
@@ -1105,7 +1142,7 @@ function addSocialLink(listId, platform, url, icon) {
   list.appendChild(div);
 }
 
-function addSkill(name, pct) {
+function addSkill(name, pct, group) {
   const list = document.getElementById('skills-list');
   const div = document.createElement('div');
   div.className = 'dynamic-item';
@@ -1117,6 +1154,8 @@ function addSkill(name, pct) {
       <div class="col-6">
         <label class="form-label">Skill Name</label>
         <input type="text" class="form-control" data-field="name" value="${escHtml(name || '')}">
+        <label class="form-label mt-2">Group</label>
+        <input type="text" class="form-control" data-field="group" placeholder="Automatic" value="${escHtml(group || '')}">
       </div>
       <div class="col-4">
         <label class="form-label">Percentage</label>
@@ -1359,6 +1398,7 @@ async function persistProjects() {
 }
 
 function openProjectEditor(index) {
+  document.getElementById('projectEditorModal').dataset.editSession = crypto.randomUUID();
   const isEdit = index >= 0 && index < projectsData.length;
   const d = isEdit ? projectsData[index] : {};
 
@@ -1374,6 +1414,9 @@ function openProjectEditor(index) {
   document.getElementById('pe-endDate').value = d.endDate || '';
   document.getElementById('pe-description').value = d.description || '';
   document.getElementById('pe-fullDescription').value = d.fullDescription || '';
+  document.getElementById('pe-challenge').value = d.challenge || '';
+  document.getElementById('pe-outcome').value = d.outcome || '';
+  document.getElementById('pe-gallery').value = (d.gallery || []).join('\n');
   document.getElementById('pe-technologies').value = (d.technologies || []).join(', ');
   document.getElementById('pe-image').value = d.image || '';
   document.getElementById('pe-image-file').value = '';
@@ -1399,6 +1442,9 @@ async function saveProjectFromModal() {
     endDate: document.getElementById('pe-endDate').value,
     description: document.getElementById('pe-description').value,
     fullDescription: document.getElementById('pe-fullDescription').value,
+    challenge: document.getElementById('pe-challenge').value,
+    outcome: document.getElementById('pe-outcome').value,
+    gallery: document.getElementById('pe-gallery').value.split('\n').map(s => s.trim()).filter(Boolean),
     technologies: document.getElementById('pe-technologies').value.split(',').map(t => t.trim()).filter(Boolean),
     image: document.getElementById('pe-image').value.trim(),
     liveUrl: document.getElementById('pe-liveUrl').value,
@@ -1436,6 +1482,23 @@ async function deleteProject(index) {
 // Wire up the modal save button
 document.getElementById('se-save-btn').addEventListener('click', saveSubscriptionFromModal);
 document.getElementById('pe-save-btn').addEventListener('click', saveProjectFromModal);
+document.getElementById('pe-gallery-files').addEventListener('change', async event => {
+  const field = document.getElementById('pe-gallery');
+  const save = document.getElementById('pe-save-btn');
+  const files = [...event.target.files];
+  const modal = document.getElementById('projectEditorModal');
+  const session = modal.dataset.editSession;
+  save.disabled = event.target.disabled = true;
+  try {
+    if (field.value.split('\n').filter(Boolean).length + files.length > 20) throw new Error('Select up to 20 gallery images.');
+    for (const file of files) {
+      const path = await uploadImage(file, 'project');
+      if (!modal.classList.contains('show') || modal.dataset.editSession !== session) break;
+      field.value = [field.value.trim(), path].filter(Boolean).join('\n');
+    }
+  } catch (error) { showToast(error.message, true); }
+  finally { event.target.value = ''; save.disabled = event.target.disabled = false; }
+});
 
 // ──────────────────────────────────────────
 // SORTABLE (drag & drop reordering)
@@ -1515,7 +1578,7 @@ function populateResource(section, value) {
 }
 
 function currentResource() {
-  if (activeSection === 'settings') return ['site', 'labels'].includes(activeSettingsTab) ? 'site' : ['media', 'email'].includes(activeSettingsTab) ? 'settings' : null;
+  if (activeSection === 'settings') return ['site', 'labels', 'design', 'insights'].includes(activeSettingsTab) ? 'site' : ['media', 'email'].includes(activeSettingsTab) ? 'settings' : null;
   return [...publicSections, 'subscriptions'].includes(activeSection) ? activeSection : null;
 }
 
@@ -1656,6 +1719,11 @@ function findValidationField(section, fieldPath) {
     subscriptions: { 'settings.recipientEmail': 'sub-recipient', 'settings.timezone': 'sub-timezone', 'settings.defaultReminderTime': 'sub-default-time' },
   };
   if (ids[section]?.[fieldPath]) return document.getElementById(ids[section][fieldPath]);
+  if (section === 'site' && fieldPath.startsWith('design.')) return document.querySelector(`[data-design="${CSS.escape(fieldPath.slice(7))}"]`);
+  if (section === 'site' && fieldPath.startsWith('insights.')) {
+    const [, index, key] = fieldPath.split('.');
+    return document.getElementById('site-insights').children[Number(index)]?.querySelector(`[data-field="${CSS.escape(key || '')}"]`);
+  }
   const parts = fieldPath.split('.');
   const arrays = { 'profile.details': 'p-details-list', 'profile.socialLinks': 'p-social-list', 'contact.emails': 'c-emails-list', 'contact.phones': 'c-phones-list', 'contact.socialLinks': 'c-social-list', skills: 'skills-list', interests: 'interests-list' };
   const collection = /^\d+$/.test(parts[0]) ? section : `${section}.${parts.shift()}`;
@@ -1770,6 +1838,8 @@ function setupWorkspace() {
   document.querySelectorAll('[data-action="save"], [data-action="saveSettings"], [data-action="saveSite"], [data-action="saveSubscriptions"]').forEach(button => button.classList.add('legacy-save'));
   setupTabs(document.getElementById('panel-settings'), {
     site: { label: 'Site', ids: ['site-nav-list', 'site-sections-list', 'site-testimonials-source'] },
+    design: { label: 'Appearance', ids: ['site-design'] },
+    insights: { label: 'Insights', ids: ['site-insights'] },
     media: { label: 'Images', ids: ['s-bg-image'] },
     email: { label: 'Email', ids: ['s-email-host'] },
     security: { label: 'Security', ids: ['s-current-password'] },
@@ -1851,7 +1921,7 @@ function enhanceFields() {
   });
   document.querySelectorAll('.remove-btn').forEach(button => { button.title = 'Remove entry'; button.setAttribute('aria-label', 'Remove entry'); button.type = 'button'; });
   document.querySelectorAll('button[title]:not([aria-label])').forEach(button => button.setAttribute('aria-label', button.title));
-  for (const id of ['s-bg-image', 's-profile-image', 'pe-image', 'site-testimonials-placeholder']) {
+  for (const id of ['s-bg-image', 's-profile-image', 'pe-image', 'site-testimonials-placeholder', 'site-share-image']) {
     const input = document.getElementById(id);
     if (input.dataset.pickerReady) continue;
     input.dataset.pickerReady = 'true';
@@ -1923,7 +1993,8 @@ async function previewSubscriptionCheck() {
 
 function openPreview() {
   if (!dataLoaded || document.getElementById('preview-btn').disabled) return;
-  const hash = { profile: 'header', skills: 'about', interests: 'about', resume: 'resume', projects: 'projects', contact: 'contact' }[activeSection] || 'header';
+  const hash = activeSection === 'settings' && activeSettingsTab === 'insights' ? 'insights'
+    : { profile: 'header', skills: 'skills', interests: 'interests', resume: 'resume', projects: 'projects', contact: 'contact' }[activeSection] || 'header';
   document.getElementById('public-preview').src = `/?preview=1#${hash}`;
   const dialog = document.getElementById('preview-dialog');
   if (!dialog.open) dialog.showModal();

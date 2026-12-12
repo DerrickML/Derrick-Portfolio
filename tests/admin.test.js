@@ -7,6 +7,7 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const bcrypt = require('bcryptjs');
 const sharp = require('sharp');
+const { JSDOM } = require('jsdom');
 const nodemailer = require('nodemailer');
 
 let root, server, base, admin, exported, pool;
@@ -112,7 +113,6 @@ test('public HTML renders metadata and the owner name without JavaScript', async
 });
 
 test('an unavailable editor can retry without reloading a healthy draft or dashboard', async () => {
-    const { JSDOM } = require('jsdom');
     const dom = new JSDOM(fs.readFileSync(path.join(__dirname, '../public/admin.html'), 'utf8'), {
         runScripts: 'outside-only', url: base + '/admin.html',
     });
@@ -227,6 +227,26 @@ test('all editable portfolio sections round-trip with validation', async () => {
     }
     assert.equal((await admin.save('projects', [{ id: 'bad', title: 'Bad', liveUrl: 'javascript:alert(1)' }])).status, 400);
     assert.equal((await admin.save('site', { navigation: [{ id: 'home', href: '#wrong' }] })).status, 400);
+});
+
+test('public snapshots exclude credentials, private sections and unpublished insights', async () => {
+    const original = (await admin.request('GET', '/api/admin/site')).data;
+    const article = { title: 'Preview', slug: 'preview', date: '2026-10-01', body: 'Draft body', summary: 'Summary', published: false };
+    const next = { ...original, design: { accent: 'teal' }, insights: [article, { ...article, slug: 'release', body: 'Public', published: true }] };
+    assert.equal((await admin.save('site', next)).status, 200);
+    assert.equal((await admin.request('GET', '/api/admin/site')).data.insights.length, 2);
+    for (const url of ['/api/site', '/api/public/portfolio']) {
+        const { status, data } = await client().request('GET', url);
+        assert.equal(status, 200);
+        assert.doesNotMatch(JSON.stringify(data), /Draft body|test-smtp-secret|subscriptions|adminPasswordHash/);
+        const site = data.site || data;
+        assert.equal(site.design.accent, 'teal');
+        assert.deepEqual(site.insights.map(a => a.slug), ['release']);
+        if (data.settings) assert.deepEqual(Object.keys(data.settings).sort(), ['analytics', 'images']);
+    }
+    assert.equal((await admin.save('site', { ...next, sections: { insights: { enabled: false } } })).status, 200);
+    assert.deepEqual((await client().request('GET', '/api/site')).data.insights, []);
+    assert.equal((await admin.save('site', original)).status, 200);
 });
 
 test('reviewing and restoring a revision preserves the replaced content', async () => {

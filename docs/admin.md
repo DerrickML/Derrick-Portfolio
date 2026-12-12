@@ -1,6 +1,10 @@
 # Admin Operations
 
-Open `/admin.html` and sign in with the configured administrator account. The Overview page shows content issues, upcoming renewals, saved email configuration, reminder activity, recovery points, and recent administrative activity.
+Open `/admin` and sign in with the configured administrator account. The old `/admin.html` URL redirects to it. The Overview page shows content issues, upcoming renewals, saved email configuration, reminder activity, recovery points, and recent administrative activity.
+
+**Next.js publishing**: Settings > Appearance controls the hero name, signature, location, timezone, default theme, accent, GitHub and social sharing image. Images controls the portrait and brush background. Visitors can override the default theme in their browser. Settings > Insights manages plain text articles with unique lowercase hyphenated slugs. Unchecked articles save privately, even after publishing the Site settings. Check Publish on site and save to include an article at `/insights/<slug>`. Keep slugs stable after sharing. Appearance, Insights, Site and Public labels share one version and save together.
+
+Project drafts can include a challenge, outcome and up to 20 gallery images. The full resume and PDF reflect published resume records. Turning off a section hides its detail routes and sitemap entries, but is not a privacy boundary for public profile, project or resume data: remove confidential content entirely. Only use public-safe information in those fields.
 
 ## Editing And Publishing
 

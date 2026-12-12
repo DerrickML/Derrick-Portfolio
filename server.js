@@ -54,6 +54,7 @@ const DEFAULT_SETTINGS = {
 };
 
 const DEFAULT_SITE = {
+    ...validateSite({}),
     navigation: [
         { id: 'home', label: 'Home', href: '#header', enabled: true },
         { id: 'about', label: 'About', href: '#about', enabled: true },
@@ -66,6 +67,7 @@ const DEFAULT_SITE = {
         skills: { enabled: true, title: 'Skills', subtitle: '' },
         interests: { enabled: true, title: 'Interests', subtitle: '' },
         testimonials: { enabled: true, title: 'Testimonials', subtitle: '' },
+        insights: { enabled: true, title: 'Insights', subtitle: '' },
         resume: { enabled: true, title: 'Resume', subtitle: 'Check My Resume' },
         projects: { enabled: true, title: 'Projects', subtitle: 'My Work' },
         contact: { enabled: true, title: 'Contact', subtitle: 'Contact Me' },
@@ -244,6 +246,8 @@ function sanitizeSite(input) {
         .filter(item => item.id && item.label && item.href.startsWith('#'));
 
     return mergeDefaults(DEFAULT_SITE, {
+        design: source.design,
+        insights: source.insights,
         navigation: navigation.length ? navigation : DEFAULT_SITE.navigation,
         sections,
         contactBoxes: {
@@ -837,7 +841,8 @@ app.use('/api/admin', async (req, res, next) => {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
     const origin = req.get('origin');
     const expectedOrigin = `${req.protocol}://${req.get('host')}`;
-    if ((origin && origin !== expectedOrigin) || req.get('sec-fetch-site') === 'cross-site') {
+    const localWeb = !isProduction && origin === 'http://127.0.0.1:3188' && req.socket.remoteAddress?.endsWith('127.0.0.1');
+    if ((origin && origin !== expectedOrigin && !localWeb) || req.get('sec-fetch-site') === 'cross-site') {
         return res.status(403).json({ error: 'This request must come from your admin page.' });
     }
     const token = Buffer.from(req.get('x-csrf-token') || '');
@@ -868,7 +873,25 @@ const adminLoginLimiter = rateLimit({
 // Allowed portfolio data sections (whitelist to prevent path traversal)
 const PORTFOLIO_SECTIONS = ['profile', 'skills', 'interests', 'resume', 'contact', 'projects'];
 
-// Generic endpoint to serve portfolio data from JSON files
+function publicSite(data) {
+    const site = mergeDefaults(DEFAULT_SITE, data);
+    site.insights = site.sections.insights.enabled ? site.insights.filter(article => article.published === true) : [];
+    return site;
+}
+
+// Read a consistent public snapshot. Do not forward settings or admin rows wholesale.
+app.get('/api/public/portfolio', async (req, res) => {
+    const rows = await storage.all([...PORTFOLIO_SECTIONS, 'site', 'settings']);
+    if (PORTFOLIO_SECTIONS.some(key => rows[key] == null)) {
+        return res.status(503).json({ error: 'Portfolio unavailable.' });
+    }
+    const { images, analytics } = mergeDefaults(DEFAULT_SETTINGS, rows.settings);
+    res.set('Cache-Control', 'no-store').json({
+        ...Object.fromEntries(PORTFOLIO_SECTIONS.map(key => [key, rows[key]])),
+        site: publicSite(rows.site), settings: { images, analytics },
+    });
+});
+
 app.get('/api/portfolio/:section', async (req, res) => {
     const section = req.params.section;
     if (!PORTFOLIO_SECTIONS.includes(section)) {
@@ -893,7 +916,7 @@ app.get('/api/settings/public', async (req, res) => {
 });
 
 app.get('/api/site', async (req, res) => {
-    res.json(await getSite());
+    res.json(publicSite(await getSite()));
 });
 
 /**

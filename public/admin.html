@@ -390,6 +390,24 @@
         </div>
 
         <div class="editor-card">
+          <h3><i class="bi bi-palette"></i> Brand and appearance</h3>
+          <div id="site-design" class="row g-3">
+            <label class="col-md-6">Display name<input class="form-control" data-design="displayName" placeholder="First and last name from profile"></label>
+            <label class="col-md-6">Signature<input class="form-control" data-design="signature" placeholder="First name and initial"></label>
+            <label class="col-md-6">Location<input class="form-control" data-design="location" placeholder="City from profile"></label>
+            <label class="col-md-6">Clock timezone<input class="form-control" data-design="timezone" value="Africa/Kampala"></label>
+            <label class="col-md-6">Theme<select class="form-select" data-design="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+            <label class="col-md-6">Accent<select class="form-select" data-design="accent"><option value="cobalt">Cobalt</option><option value="teal">Teal</option><option value="crimson">Crimson</option><option value="violet">Violet</option></select></label>
+            <label class="col-md-6">GitHub profile<input class="form-control" data-design="github" type="url" placeholder="https://github.com/..."></label>
+            <label class="col-md-6">Social sharing image<input class="form-control" id="site-share-image" data-design="shareImage" placeholder="Image URL or assets/ path"></label>
+          </div>
+        </div>
+        <div class="editor-card">
+          <h3><i class="bi bi-journal-text"></i> Insights</h3>
+          <div id="site-insights"></div>
+          <button type="button" id="add-insight" class="btn btn-outline-accent"><i class="bi bi-plus-lg"></i> New article</button>
+        </div>
+        <div class="editor-card">
           <h3><i class="bi bi-window-sidebar"></i> Public Site Navigation</h3>
           <div id="site-nav-list"></div>
         </div>
@@ -731,7 +749,15 @@
               </div>
               <div class="col-12">
                 <label class="form-label">Full Description</label>
-                <textarea class="form-control" id="pe-fullDescription" rows="4" placeholder="Detailed description for modal view..."></textarea>
+                <textarea class="form-control" id="pe-fullDescription" rows="4" placeholder="What you built..."></textarea>
+                <label class="form-label mt-2" for="pe-challenge">Challenge</label>
+                <textarea class="form-control" id="pe-challenge" maxlength="3000"></textarea>
+                <label class="form-label mt-2" for="pe-outcome">Outcome</label>
+                <textarea class="form-control" id="pe-outcome" maxlength="3000"></textarea>
+                <label class="form-label mt-2" for="pe-gallery">Gallery (one image URL or assets/ path per line)</label>
+                <textarea class="form-control" id="pe-gallery"></textarea>
+                <label class="form-label mt-2" for="pe-gallery-files">Add gallery images</label>
+                <input type="file" class="form-control" id="pe-gallery-files" multiple accept="image/png,image/jpeg,image/webp,image/gif">
               </div>
               <div class="col-12">
                 <label class="form-label">Technologies (comma-separated)</label>

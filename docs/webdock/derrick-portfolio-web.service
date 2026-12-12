@@ -1,0 +1,27 @@
+[Unit]
+Description=Derrick portfolio Next.js
+After=network.target derrick-portfolio.service
+Wants=derrick-portfolio.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/srv/derrick-portfolio/current/web
+Environment=NODE_ENV=production
+Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=PORTFOLIO_API=http://127.0.0.1:3187
+Environment=PUBLIC_ORIGIN=https://derrickml.com
+ExecStart=/opt/portfolio-node24/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3188
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+RestrictSUIDSGID=true
+InaccessiblePaths=-/etc/derrick-portfolio -/var/lib/derrick-portfolio -/run/portfolio-db
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

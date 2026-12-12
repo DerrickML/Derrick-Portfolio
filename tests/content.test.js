@@ -34,6 +34,22 @@ test('site navigation only accepts existing unique targets', () => {
     assert.throws(() => validateSite({ testimonials: { sourceUrl: 'file:///private' } }));
 });
 
+test('publishing validates media, slugs, dates, design and legacy content', () => {
+    const article = { slug: 'my-article', title: 'Title', summary: 'Summary', body: 'Body', date: '2026-12-12' };
+    assert.equal(validateSite({ insights: [article] }).insights[0].published, false);
+    assert.equal(validateSite({}).design.accent, 'cobalt');
+    assert.throws(() => validateSite({ insights: [article, article] }));
+    for (const fields of [{ slug: '../admin' }, { date: '2026-02-31' }, { image: 'javascript:alert(1)' }]) {
+        assert.throws(() => validateSite({ insights: [{ ...article, ...fields }] }));
+    }
+    for (const design of [{ accent: 'url()' }, { timezone: 'invalid' }, { github: 'data:text/html' }]) {
+        assert.throws(() => validateSite({ design }));
+    }
+    const project = { title: 'Project', id: '123' };
+    assert.throws(() => validate('projects', [{ ...project, gallery: ['assets/../secrets'] }]));
+    assert.deepEqual(validate('projects', [project])[0].gallery, []);
+});
+
 test('outbound requests reject internal and mapped addresses before network access', async () => {
     for (const address of ['127.0.0.1', '10.0.0.1', '169.254.169.254', '::1', '::ffff:127.0.0.1', 'fc00::1', '192.168.1.1', '100.64.0.1']) assert.equal(isPublicAddress(address), false, address);
     assert.equal(isPublicAddress('1.1.1.1'), true);

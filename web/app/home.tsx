@@ -5,6 +5,7 @@ import { motion, useReducedMotion } from 'motion/react';
 import { cover, display, external, image, plain, portrait, projectPath, type Portfolio, type Project } from './types';
 import Header from './header';
 import Contact from './contact';
+import Testimonials from './testimonials';
 
 function Clock({zone}:{zone:string}) {
   const [time,setTime] = useState('');
@@ -133,22 +134,6 @@ function About({data}:{data:Portfolio}) {
   </section>;
 }
 
-function Testimonials({title}:{title:string}) {
-  const [quotes,setQuotes]=useState<{name:string;title:string;quote:string;image:string}[]>([]);
-  useEffect(()=>{
-    const abort=new AbortController();
-    fetch('/api/testimonials',{signal:abort.signal}).then(r=>r.ok?r.json():[]).then(rows=>{
-      if(Array.isArray(rows))setQuotes(rows.filter(r=>r && typeof r.quote==='string' && r.quote.trim() && typeof r.name==='string' && typeof r.title==='string'));
-    }).catch(()=>{});
-    return ()=>abort.abort();
-  },[]);
-  if(!quotes.length)return null;
-  return <section className="about"><div className="wrap band columns"><h2>{title}<span>.</span></h2>
-    <div>{quotes.map((q,i)=><figure key={i} className="quote"><blockquote>&ldquo;{q.quote}&rdquo;</blockquote>
-      <figcaption>{q.name} {q.title && ' / '+q.title}</figcaption></figure>)}</div>
-  </div></section>;
-}
-
 export default function Home({initial,preview}:{initial:Portfolio;preview:boolean}) {
   const [data,setData]=useState(initial);
   useEffect(()=>{
@@ -179,7 +164,8 @@ export default function Home({initial,preview}:{initial:Portfolio;preview:boolea
           <p>{r.organization}</p>{r.bullets?.slice(0,2).map((b,j)=><p key={j}>{b}</p>)}
         </details>)}</div>
       </section>}
-      {s.testimonials.enabled && site.testimonials.sourceUrl && <Testimonials title={s.testimonials.title}/>}
+      {s.testimonials.enabled && site.testimonials.sourceUrl && (!preview || data !== initial) &&
+        <Testimonials title={s.testimonials.title} settings={site.testimonials} preview={preview ? data.testimonialPreview : undefined}/>}
       {s.insights.enabled && !!site.insights.length && <section id="insights" className="wrap band columns">
         <h2>{s.insights.title}<span>.</span></h2>
         <div>{site.insights.map((a,i)=><article className="quote" key={i}><small>{a.date}</small>

@@ -18,6 +18,7 @@ import {
   Menu,
   Palette,
   PanelTop,
+  Quote,
   RefreshCw,
   Settings,
   ShieldCheck,
@@ -48,7 +49,7 @@ import {
 import { Modal, Secret, type MediaTools } from './controls';
 import { Editor, Password } from './editors';
 import { Activity, Library, Overview, Preview, Recovery } from './workspace';
-import { image } from '../types';
+import { image, type Testimonial } from '../types';
 
 const sections: Record<Panel, [string, LucideIcon]> = {
   overview: ['Overview', LayoutDashboard],
@@ -59,6 +60,7 @@ const sections: Record<Panel, [string, LucideIcon]> = {
   interests: ['Interests', Star],
   contact: ['Contact', Contact],
   insights: ['Insights', BookOpen],
+  testimonials: ['Testimonials', Quote],
   media: ['Media library', Images],
   appearance: ['Appearance', Palette],
   site: ['Site & navigation', PanelTop],
@@ -264,7 +266,9 @@ function Workspace({ request, exit }: { request: ReturnType<typeof createClient>
     if (key === 'settings' && !confirm('Save images, analytics and email settings together?')) return;
     if (
       key === 'site' &&
-      !confirm('Publish changes across Appearance, Site and Insights? Unchecked articles stay private.')
+      !confirm(
+        'Publish Appearance, Site & navigation, Testimonials and Insights together? Unchecked articles stay private.'
+      )
     )
       return;
     void run(async () => {
@@ -314,7 +318,7 @@ function Workspace({ request, exit }: { request: ReturnType<typeof createClient>
   };
   function previewDraft() {
     const { profile, skills, interests, contact, resume, projects, site, settings } = records;
-    show({
+    const payload = {
       profile: profile?.value,
       skills: skills?.value,
       interests: interests?.value,
@@ -323,6 +327,18 @@ function Workspace({ request, exit }: { request: ReturnType<typeof createClient>
       projects: projects?.value,
       site: site?.value,
       settings: { images: object(settings?.value).images, analytics: {} },
+    };
+    const draftSite = object(site?.value);
+    const config = object(draftSite.testimonials);
+    const enabled = object(object(draftSite.sections).testimonials).enabled;
+    const newFeed = config.sourceUrl !== object(object(site?.original).testimonials).sourceUrl;
+    if (!enabled || (!newFeed && panel !== 'testimonials')) return show(payload);
+    void run(async () => {
+      if (!config.sourceUrl) throw new Error('Enter a testimonial feed URL to preview.');
+      const { data } = await request<Testimonial[]>('testimonials/preview', 'POST', config);
+      if (!data.length) throw new Error('No testimonials were found in this feed.');
+      show({ ...payload, testimonialPreview: data });
+      return '';
     });
   }
   const tools = { request, run };
@@ -337,6 +353,7 @@ function Workspace({ request, exit }: { request: ReturnType<typeof createClient>
         projects: 'projects',
         resume: 'resume',
         insights: 'insights',
+        testimonials: 'testimonials',
       } as Partial<Record<Panel, string>>
     )[panel] || 'header';
   const notice = toast && (

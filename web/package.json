@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@pdf-lib/fontkit": "^1.1.1",
+    "embla-carousel-auto-scroll": "^8.6.0",
+    "embla-carousel-react": "^8.6.0",
     "entities": "^7",
     "lucide-react": "latest",
     "motion": "^12",

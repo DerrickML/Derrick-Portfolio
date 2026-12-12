@@ -95,6 +95,16 @@ before(async () => {
             await assert.rejects(importData(db, data), /already contains/);
         } finally { await db.end(); }
     }
+    const outbound = require('../lib/outbound');
+    const fetchPublic = outbound.publicFetch;
+    mock.method(outbound, 'publicFetch', (url, options) => {
+        if (url !== 'https://example.test/reviews') return fetchPublic(url, options);
+        return { ok: true, data: [
+            { 'Full Name ': ' Reviewer ', 'Testimonial Quote ': 'Hello', 'Position/Title': 'Owner', 'Image URL': 'javascript:bad' },
+            { name: 'Another', quote: 'Good', title: 'CEO', image: 'https://example.test/photo.jpg' },
+            { quote: '    ' }, { quote: 123 }, null,
+        ] };
+    });
     const { app, pool: runtimePool } = require('../server');
     pool = runtimePool;
     server = app.listen(0, '127.0.0.1');
@@ -179,6 +189,30 @@ test('save validates, strips unsupported fields, creates history, and rejects st
     assert.equal((await admin.request('PUT', '/api/admin/portfolio/skills', [])).status, 428);
     assert.deepEqual((await admin.request('GET', '/api/portfolio/skills')).data, saved.data.data);
     assert.equal((await admin.request('GET', '/api/admin/revisions')).data.revisions[0].section, 'skills');
+});
+
+test('testimonial preview is private, uses draft settings and publishes only on save', async () => {
+    const guest = client();
+    const endpoint = '/api/admin/testimonials/preview';
+    const original = (await admin.request('GET', '/api/admin/site')).data;
+    const settings = { ...original.testimonials, sourceUrl: 'https://example.test/reviews',
+        speed: 42, direction: 'right', layout: 'comfortable', style: 'accent', avatar: 'image',
+        showTitle: false, autoplay: false, pauseOnHover: false };
+    await guest.request('GET', '/api/admin/check');
+    assert.equal((await guest.request('POST', endpoint, settings)).status, 401);
+    assert.equal((await admin.request('POST', endpoint, { speed: 120 })).status, 400);
+    assert.equal((await admin.request('POST', endpoint, { sourceUrl: 'http://127.0.0.1/' })).status, 502);
+    const preview = await admin.request('POST', endpoint, settings);
+    assert.equal(preview.status, 200);
+    assert.deepEqual(preview.data, [
+        { name: 'Reviewer', title: 'Owner', quote: 'Hello', image: settings.placeholderImage },
+        { name: 'Another', title: 'CEO', quote: 'Good', image: 'https://example.test/photo.jpg' },
+    ]);
+    assert.deepEqual((await guest.request('GET', '/api/testimonials')).data, []);
+    assert.equal((await admin.save('site', { ...original, testimonials: settings })).status, 200);
+    assert.deepEqual((await guest.request('GET', '/api/public/portfolio')).data.site.testimonials, settings);
+    assert.deepEqual((await guest.request('GET', '/api/testimonials')).data, preview.data);
+    assert.equal((await admin.save('site', original)).status, 200);
 });
 
 test('all editable portfolio sections round-trip with validation', async () => {

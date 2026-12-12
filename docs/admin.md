@@ -21,11 +21,20 @@ Project drafts can include a challenge, outcome and up to 20 gallery images. The
 
 Settings saves Site images, Email delivery and Analytics together.
 
-- Site & navigation controls labels, navigation, public section visibility, and the testimonials source.
+- Site & navigation controls labels, navigation and public section visibility.
 - Site images controls the background and About photo. Upload an image, paste a web URL, or browse existing uploads.
 - Email delivery controls SMTP. Leave the password blank to preserve its current value. **Verify saved connection** checks SMTP connection/authentication without sending mail. It does not prove mailbox delivery. Changing saved settings invalidates that verification status.
 - Security changes the admin password and lists recent activity. A password change rotates the current session and invalidates other logged-in sessions. Passwords must be at least 12 characters and at most 72 UTF-8 bytes, matching bcrypt's input limit.
 - Subscriptions > Reminder settings controls notification preferences and dry runs. Check Delivery history for sent reminders. Overview shows the last reminder run. A configured token does not mean cron is installed or running; confirm the last-run timestamp after setting up your scheduler.
+
+## Testimonials
+
+Open **Testimonials** to configure the feed, section heading and visibility. Its changes publish with Appearance, Site & navigation and Insights. **Preview** checks the draft URL with the server and opens the actual slider before anything is published.
+
+- The URL must return a JSON array. Supported Google Sheets headers are `Testimonial Quote`, `Full Name`, `Position/Title` and optional `Image URL`. A JSON feed can use `quote`, `name`, `title` and `image`. Blank quotes are ignored. The feed URL is public; never put secrets in it.
+- Continuous autoplay defaults to 28 pixels per second, right to left. Choose a speed from 10 to 80, reverse direction, disable autoplay or turn off hover pause. Reduced motion starts paused. Swiping and keyboard navigation stop automatic movement until Play is pressed.
+- Compact, Comfortable and Spotlight fit up to three, two and one quote respectively. The slider reserves a quote for looping, fits one at a time on phones, shows a single quote without controls, and hides when empty. Open the expand icon to read the complete text.
+- Choose Cards, Minimal or Accent styling. Author initials are the default. Image mode uses the feed's image or your fallback image. A visitor's browser requests these images directly. Professional titles can be hidden independently.
 
 ## Media
 

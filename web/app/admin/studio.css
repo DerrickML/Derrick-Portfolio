@@ -158,6 +158,11 @@
   height: 44px;
   padding: 4px;
 }
+.studio input[type='range'] {
+  padding-inline: 0;
+  min-height: 42px;
+  accent-color: var(--blue);
+}
 .studio .secret,
 .studio .search {
   position: relative;

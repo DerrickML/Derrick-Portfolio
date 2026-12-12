@@ -1,6 +1,12 @@
 import { decodeHTML } from 'entities';
 
 export type Social = {platform:string; url:string};
+export type Testimonial = {name:string; title:string; quote:string; image:string};
+export type TestimonialSettings = {
+  sourceUrl:string; placeholderImage:string; autoplay:boolean; pauseOnHover:boolean;
+  speed:number; direction:'left'|'right'; layout:'compact'|'comfortable'|'spotlight';
+  style:'cards'|'minimal'|'accent'; avatar:'initials'|'image'|'none'; showTitle:boolean;
+};
 export type Project = {
   id:string; title:string; description:string; fullDescription:string; category:string; status:string;
   image:string; technologies:string[]; highlights:string[]; liveUrl:string; repoUrl:string;
@@ -14,6 +20,7 @@ export type Entry = {
 export const groups = {experience:'Experience',education:'Education',certifications:'Certifications',honors:'Honors',research:'Research'};
 export type Group = keyof typeof groups;
 export type Portfolio = {
+  testimonialPreview?:Testimonial[];
   profile:{name:string; fullName:string; tagline:string; aboutTitle:string; aboutText:string; profileImage:string;
     socialLinks:Social[]; details:{label:string; value:string}[]; meta:{title:string;description:string;keywords:string}};
   skills:{name:string;group?:string}[];
@@ -27,7 +34,7 @@ export type Portfolio = {
     sections:Record<string,{title:string;subtitle:string;enabled:boolean}>;
     design:{displayName:string;signature:string;location:string;timezone:string;accent:string;theme:string;github:string;shareImage:string};
     insights:Article[]; projects:Record<string,string>;contactForm:Record<string,string>;contactBoxes:Record<string,string>;
-    testimonials:{sourceUrl:string};
+    testimonials:TestimonialSettings;
   };
 };
 export function plain(text = '') {

@@ -14,7 +14,11 @@ const password = randomUUID();
 const username = 'preview';
 const { validate } = require('../../lib/content');
 const data = {
-  profile: validate('profile', { name: 'Test Author', tagline: 'Software developer', meta: { description: 'Portfolio' } }),
+  profile: validate('profile', {
+    name: 'Test Author',
+    tagline: 'Software developer',
+    meta: { description: 'Portfolio' },
+  }),
   contact: validate('contact', { address: 'Kampala' }),
   projects: validate('projects', [
     { id: 'proj-001', title: 'Smart irrigation', category: 'Hardware', description: 'A connected sensor.' },
@@ -28,7 +32,10 @@ const data = {
   skills: [{ name: 'TypeScript', percentage: 90 }],
   interests: [],
   site: { testimonials: { sourceUrl: '' } },
-  settings: { email: { host: '', port: 465, secure: true, user: '', to: '', from: '' }, analytics: { googleMeasurementId: '' } },
+  settings: {
+    email: { host: '', port: 465, secure: true, user: '', to: '', from: '' },
+    analytics: { googleMeasurementId: '' },
+  },
   subscriptions: { settings: { enabled: false }, subscriptions: [], reminderHistory: [] },
   secrets: {},
 };
@@ -47,6 +54,28 @@ Object.assign(process.env, {
   EMAIL_PASSWORD: '',
   CRON_SECRET: '',
 });
+const reviews = [
+  {
+    name: 'Sam Okello',
+    title: 'Product lead',
+    quote:
+      'Derrick mapped out the whole workflow with us. We went from a weekly spreadsheet to a dashboard the team can use every morning.',
+  },
+  { name: 'Jo Ayo', title: 'Operations director', quote: 'The handover was clear and thorough. '.repeat(38) },
+  {
+    name: 'Alex Kato',
+    title: 'Software engineer',
+    quote:
+      'I appreciated the attention to accessibility, especially for people who rely on a keyboard. Every screen felt considered.',
+  },
+  { name: 'Ryan Adams', title: 'Project manager', quote: 'Our site is fast and easy to update.' },
+  { name: 'Kim Baker', title: 'Designer', quote: 'A pleasure to work with.' },
+];
+let feed = reviews;
+require('../../lib/outbound').publicFetch = async (url) => {
+  if (url !== 'https://example.test/reviews') throw new Error('Unknown test feed');
+  return { ok: true, data: feed };
+};
 const { app } = require('../../server');
 const backend = app.listen(0, '127.0.0.1');
 await once(backend, 'listening');
@@ -170,6 +199,26 @@ try {
   await expect(page.locator('[data-field=displayName]')).toBeDisabled();
   await click('Resume draft');
   await save();
+  await section('testimonials');
+  await page.fill('[data-field=sourceUrl]', 'https://example.test/reviews');
+  await page.screenshot({ path: '../tmp/slider-settings.png' });
+  await page.click('#preview-btn');
+  const frame = page.frameLocator('iframe');
+  await expect(frame.locator('.review-slide')).toHaveCount(5);
+  await expect(frame.locator('#testimonials')).toBeInViewport();
+  await expect(frame.locator('#testimonials')).toHaveAttribute('data-columns', '3');
+  await click('Phone');
+  await expect(frame.locator('.review-slide').first()).toBeInViewport();
+  await click('Close');
+  expect((await (await page.request.get('/api/site')).json()).testimonials.sourceUrl).toBe('');
+  await page.selectOption('[data-field=direction]', 'right');
+  await page.selectOption('[data-field=layout]', 'comfortable');
+  await page.selectOption('[data-field=style]', 'accent');
+  await page.getByRole('slider', { name: 'Speed' }).press('End');
+  await save();
+  const slider = (await (await page.request.get('/api/site')).json()).testimonials;
+  expect(slider.speed).toBe(80);
+  expect(slider.direction).toBe('right');
   await section('profile');
   const profilePath = '/api/admin/portfolio/profile';
   const profile = await page.request.get(profilePath);
@@ -233,9 +282,66 @@ try {
   await expect(page.locator('.login-form')).toBeVisible();
   await page.goto('/');
   await expect(page.locator('h1')).toContainText('Local');
+  const reviewsSection = page.locator('#testimonials');
+  const track = page.locator('.review-track');
+  const position = () => track.evaluate((el) => el.getBoundingClientRect().left);
+  await reviewsSection.scrollIntoViewIfNeeded();
+  await expect(reviewsSection).toHaveAttribute('data-style', 'accent');
+  await expect(reviewsSection).toHaveAttribute('data-columns', '2');
+  await expect(page.getByTitle('Play slider')).toBeVisible();
+  const stopped = await position();
+  await page.waitForTimeout(240);
+  expect(await position()).toBe(stopped);
+  await reviewsSection.screenshot({ path: '../tmp/slider-mobile.png' });
+  await click('Next testimonial');
+  await expect(page.locator('.review-slide').nth(1)).toBeInViewport({ ratio: 0.85 });
+  await page.getByLabel('Read full testimonial Jo Ayo').click();
+  await expect(page.locator('dialog blockquote')).toHaveText(reviews[1].quote.trim());
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.mouse.move(0, 0);
+  await page.reload();
+  await reviewsSection.scrollIntoViewIfNeeded();
+  await expect(page.getByTitle('Pause slider')).toBeVisible();
+  const start = await position();
+  await expect.poll(position).toBeGreaterThan(start + 5);
+  await page.locator('.review-viewport').hover();
+  await page.waitForTimeout(180);
+  const hovered = await position();
+  await page.waitForTimeout(240);
+  expect(await position()).toBe(hovered);
+  await page.mouse.move(0, 0);
+  await expect.poll(position).toBeGreaterThan(hovered + 3);
+  await click('Pause slider');
+  await expect
+    .poll(() =>
+      page.locator('.review-slide figure').evaluateAll((cards) => {
+        const left = document.querySelector('.review-viewport').getBoundingClientRect().left;
+        return Math.min(...cards.map((card) => Math.abs(card.getBoundingClientRect().left - left)));
+      })
+    )
+    .toBeLessThan(1);
+  await reviewsSection.screenshot({ path: '../tmp/slider-desktop.png' });
+  await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 1366);
+  feed = reviews.slice(0, 2);
+  await page.reload();
+  await reviewsSection.scrollIntoViewIfNeeded();
+  await expect(reviewsSection).toHaveAttribute('data-columns', '1');
+  await expect(page.getByTitle('Pause slider')).toBeVisible();
+  const twoStart = await position();
+  await expect.poll(position).toBeGreaterThan(twoStart + 4);
+  feed = reviews.slice(0, 1);
+  await page.reload();
+  await expect(page.locator('.review-slide')).toHaveCount(1);
+  await expect(page.locator('.review-controls')).toHaveCount(0);
+  feed = [];
+  await Promise.all([page.waitForResponse('**/api/testimonials'), page.reload()]);
+  await expect(reviewsSection).toHaveCount(0);
   expect(errors).toEqual([]);
   console.log(
-    'Responsive layout, navigation, theme, project, resume, admin sign-in, draft and publish passed'
+    'Responsive layout, navigation, theme, project, resume, testimonials, admin sign-in, draft and publish passed'
   );
 } finally {
   await browser?.close();

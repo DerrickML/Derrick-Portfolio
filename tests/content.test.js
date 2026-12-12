@@ -34,6 +34,19 @@ test('site navigation only accepts existing unique targets', () => {
     assert.throws(() => validateSite({ testimonials: { sourceUrl: 'file:///private' } }));
 });
 
+test('legacy testimonial feeds gain slider defaults and reject invalid controls', () => {
+    const sourceUrl = 'https://example.com/quotes';
+    const { testimonials } = validateSite({ testimonials: { sourceUrl } });
+    assert.equal(testimonials.sourceUrl, sourceUrl);
+    assert.equal(testimonials.autoplay, true);
+    assert.equal(testimonials.pauseOnHover, true);
+    assert.equal(testimonials.speed, 28);
+    for (const invalid of [{ speed: 0 }, { speed: 81 }, { speed: '28' }, { direction: 'up' }, { autoplay: 'false' },
+        { pauseOnHover: null }, { showTitle: 1 }, { layout: 'unknown' }, { style: 'bad' }, { avatar: 'bad' }]) {
+        assert.throws(() => validateSite({ testimonials: invalid }), error => error.status === 400);
+    }
+});
+
 test('publishing validates media, slugs, dates, design and legacy content', () => {
     const article = { slug: 'my-article', title: 'Title', summary: 'Summary', body: 'Body', date: '2026-12-12' };
     assert.equal(validateSite({ insights: [article] }).insights[0].published, false);

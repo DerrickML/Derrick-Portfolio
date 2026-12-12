@@ -252,6 +252,82 @@ export function Editor({ panel, value, update, media, changed, request, run, rel
         ]}
       />
     );
+  if (panel === 'testimonials') {
+    const sections = object(data.sections);
+    const config = object(data.testimonials);
+    return (
+      <>
+        <h3>Feed</h3>
+        <Fields
+          media={media}
+          data={object(sections.testimonials)}
+          set={(next) => update({ ...data, sections: { ...sections, testimonials: next } })}
+          fields={['title', ['enabled', 'Show on portfolio', 'check']]}
+        />
+        <div className="fields">
+          <label className="full">
+            Google Sheets / JSON URL
+            <input
+              type="url"
+              data-field="sourceUrl"
+              value={str(config.sourceUrl)}
+              onChange={(e) => update({ ...data, testimonials: { ...config, sourceUrl: e.target.value } })}
+            />
+          </label>
+        </div>
+        <h3>Motion</h3>
+        <Child
+          {...props}
+          name="testimonials"
+          fields={[
+            ['autoplay', 'Continuous autoplay', 'check'],
+            ['pauseOnHover', 'Pause on hover', 'check'],
+          ]}
+        />
+        <div className="fields">
+          <label>
+            Direction
+            <select
+              data-field="direction"
+              value={str(config.direction)}
+              onChange={(e) => update({ ...data, testimonials: { ...config, direction: e.target.value } })}
+            >
+              <option value="left">Right to left</option>
+              <option value="right">Left to right</option>
+            </select>
+          </label>
+          <label>
+            Speed: {str(config.speed)} px/s
+            <input
+              type="range"
+              aria-label="Speed"
+              min="10"
+              max="80"
+              step="1"
+              value={Number(config.speed)}
+              onChange={(e) =>
+                update({ ...data, testimonials: { ...config, speed: e.target.valueAsNumber } })
+              }
+            />
+          </label>
+        </div>
+        <h3>Appearance</h3>
+        <Child
+          {...props}
+          name="testimonials"
+          fields={[
+            ['layout', 'Layout', 'select', ['compact', 'comfortable', 'spotlight']],
+            ['style', 'Style', 'select', ['cards', 'minimal', 'accent']],
+            ['avatar', 'Author avatar', 'select', ['initials', 'image', 'none']],
+            ['showTitle', 'Show professional title', 'check'],
+          ]}
+        />
+        {config.avatar === 'image' && (
+          <Child {...props} name="testimonials" fields={[['placeholderImage', 'Fallback image', 'image']]} />
+        )}
+      </>
+    );
+  }
   if (panel === 'site') {
     const sections = object(data.sections);
     return (
@@ -261,7 +337,6 @@ export function Editor({ panel, value, update, media, changed, request, run, rel
           navigation: 'Navigation',
           projects: 'Project labels',
           contactForm: 'Contact labels',
-          testimonials: 'Testimonials',
         })}
         {!tab || tab === 'sections' ? (
           Object.entries(sections).map(([k, v]) => (
@@ -290,15 +365,6 @@ export function Editor({ panel, value, update, media, changed, request, run, rel
               />
             </div>
           ))
-        ) : tab === 'testimonials' ? (
-          <Child
-            {...props}
-            name="testimonials"
-            fields={[
-              ['sourceUrl', 'Google Sheets / JSON URL', 'url'],
-              ['placeholderImage', 'Placeholder', 'image'],
-            ]}
-          />
         ) : (
           <Child
             {...props}

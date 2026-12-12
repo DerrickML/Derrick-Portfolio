@@ -10,7 +10,15 @@ export const resources = [
   'subscriptions',
 ] as const;
 export type Resource = (typeof resources)[number];
-export type Panel = Resource | 'overview' | 'media' | 'recovery' | 'security' | 'insights' | 'appearance';
+export type Panel =
+  | Resource
+  | 'overview'
+  | 'media'
+  | 'recovery'
+  | 'security'
+  | 'insights'
+  | 'appearance'
+  | 'testimonials';
 export type RecordData = Record<string, unknown>;
 export type Content = RecordData | RecordData[];
 export type Version = {
@@ -35,7 +43,7 @@ export type Dashboard = {
 };
 
 export function resource(panel: Panel): Resource | undefined {
-  if (panel === 'insights' || panel === 'appearance') return 'site';
+  if (panel === 'insights' || panel === 'appearance' || panel === 'testimonials') return 'site';
   return resources.find((s) => s === panel);
 }
 export const endpoint = (key: Resource) =>

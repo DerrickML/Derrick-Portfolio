@@ -53,8 +53,9 @@ const DEFAULT_SETTINGS = {
     },
 };
 
+const publishingDefaults = validateSite({});
 const DEFAULT_SITE = {
-    ...validateSite({}),
+    ...publishingDefaults,
     navigation: [
         { id: 'home', label: 'Home', href: '#header', enabled: true },
         { id: 'about', label: 'About', href: '#about', enabled: true },
@@ -105,6 +106,7 @@ const DEFAULT_SITE = {
         sourceCodeLabel: 'Source Code',
     },
     testimonials: {
+        ...publishingDefaults.testimonials,
         sourceUrl: 'https://script.google.com/macros/s/AKfycbyNpfflHQUWQ1TzMOEu5S28L23X-KogevFd1K201jzjD_pHUeTIqm0kjegRyACGq-FreA/exec',
         placeholderImage: 'assets/img/testimonials/placeholder.png',
     },
@@ -283,8 +285,8 @@ function sanitizeSite(input) {
             sourceCodeLabel: cleanString(source.projects?.sourceCodeLabel, 80) || DEFAULT_SITE.projects.sourceCodeLabel,
         },
         testimonials: {
-            sourceUrl: cleanString(source.testimonials?.sourceUrl, 2048),
-            placeholderImage: cleanString(source.testimonials?.placeholderImage, 2048) || DEFAULT_SITE.testimonials.placeholderImage,
+            ...source.testimonials,
+            placeholderImage: source.testimonials.placeholderImage || DEFAULT_SITE.testimonials.placeholderImage,
         },
     });
 }
@@ -873,48 +875,41 @@ app.get('/api/site', async (req, res) => {
  * ROUTES
  */
 //===== PORTFOLIO
-// Add this route to serve the testimonials data
+async function readTestimonials({ sourceUrl, placeholderImage }) {
+    if (!sourceUrl) return [];
+    const response = await publicFetch(sourceUrl);
+    if (!response.ok || !Array.isArray(response.data)) throw new Error('Invalid testimonials response.');
+
+    return response.data.filter(isPlainObject).slice(0, 100).map(item => {
+        // Preserve the existing Google Sheets header names and accept simple JSON feeds.
+        const row = Object.fromEntries(Object.entries(item).map(([key, value]) => [key.trim(), value]));
+        return {
+            quote: cleanString(row['Testimonial Quote'] || row.quote, 20000),
+            name: cleanString(row['Full Name'] || row.name, 200),
+            title: cleanString(row['Position/Title'] || row.title, 300),
+            image: safeUrl(row['Image URL'] || row.image, true) || placeholderImage || DEFAULT_SITE.testimonials.placeholderImage,
+        };
+    }).filter(item => item.quote);
+}
+
 app.get('/api/testimonials', async (req, res) => {
     try {
         const site = await getSite();
-        if (!site.sections.testimonials?.enabled || !site.testimonials.sourceUrl) {
-            return res.json([]);
-        }
-
-        const sourceUrl = new URL(site.testimonials.sourceUrl);
-        if (!['http:', 'https:'].includes(sourceUrl.protocol)) {
-            return res.status(500).json({ error: 'Testimonials source is not a valid URL.' });
-        }
-
-        const response = await publicFetch(sourceUrl.href);
-        if (!response.ok) {
-            throw new Error(`Testimonials source returned ${response.status}`);
-        }
-        const data = response.data;
-        if (!Array.isArray(data)) throw new Error('Testimonials source must return an array.');
-
-        // Map the data to match your frontend structure
-        // Normalize keys by trimming whitespace (Google Sheets headers have trailing spaces)
-        const testimonials = data.filter(isPlainObject).slice(0, 100).map(item => {
-            const trimmed = {};
-            for (const key of Object.keys(item)) {
-                trimmed[key.trim()] = item[key];
-            }
-            return {
-                quote: trimmed['Testimonial Quote'] || '',
-                name: trimmed['Full Name'] || '',
-                title: trimmed['Position/Title'] || '',
-                image: site.testimonials.placeholderImage || DEFAULT_SITE.testimonials.placeholderImage,
-            };
-        });
-
-        res.json(testimonials);
-    } catch (error) {
-        console.error('Error fetching testimonials:', error);
-        res.status(500).json({ error: 'Error fetching testimonials' });
+        res.json(site.sections.testimonials.enabled ? await readTestimonials(site.testimonials) : []);
+    } catch {
+        res.status(502).json({ error: 'Error fetching testimonials' });
     }
 });
 
+app.post('/api/admin/testimonials/preview', requireAuth, rateLimit({ windowMs: 60000, limit: 15 }), async (req, res) => {
+    try {
+        const { testimonials } = validateSite({ testimonials: req.body });
+        res.json(await readTestimonials(testimonials));
+    } catch (error) {
+        if (error.status === 400) return adminError(res, error, 'Invalid testimonial settings.');
+        res.status(502).json({ error: 'Unable to load the testimonials feed. Check the URL and JSON format.' });
+    }
+});
 
 // Define the route for the email sending functionality
 app.get('/api/contact/challenge', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }), async (req, res) => {

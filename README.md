@@ -160,7 +160,7 @@ See [deployment](docs/webdock/README.md) for the two production services.
 | `GET` | `/api/portfolio/:section` | Get portfolio data (`profile`, `skills`, `interests`, `resume`, `contact`, `projects`) |
 | `GET` | `/api/settings/public` | Get public-safe image and analytics settings |
 | `GET` | `/api/site` | Get public site navigation, labels, visibility, and testimonials config |
-| `GET` | `/api/testimonials` | Get testimonials from Google Sheets |
+| `GET` | `/api/testimonials` | Get the public testimonials from a Sheets or JSON feed |
 | `POST` | `/send-email` | Submit contact form (rate-limited) |
 | `GET` | `/api/contact/challenge` | Create a short-lived, session-bound arithmetic challenge |
 
@@ -172,6 +172,7 @@ See [deployment](docs/webdock/README.md) for the two production services.
 | `POST` | `/api/admin/logout` | End session |
 | `GET` | `/api/admin/check` | Check auth status |
 | `GET` | `/api/admin/dashboard` | Read content issues, status, renewals, and activity |
+| `POST` | `/api/admin/testimonials/preview` | Load a draft testimonial feed without publishing |
 | `GET` | `/api/admin/portfolio/:section` | Read content and version headers for editing |
 | `PUT` | `/api/admin/portfolio/:section` | Update a portfolio section |
 | `GET` | `/api/admin/settings` | Read admin settings without exposing stored passwords |
@@ -229,7 +230,8 @@ Access at `/admin` after starting both processes. Features:
 - **Contact** — Edit address, emails, phones, social links
 - **Projects** — Add, edit, delete, and reorder project cards
 - **Subscriptions** — Track renewals for domains, SaaS, hosting, and client services with multiple email reminders per item
-- **Appearance, Site & navigation, Insights** — Manage the design, menus, labels, visibility, testimonials source and articles together
+- **Appearance, Site & navigation, Insights** — Manage the design, menus, labels, visibility and articles together
+- **Testimonials** — Configure and preview the continuous slider, source, speed, direction, card layout and author details
 - **Settings and Security** — Configure SMTP, site images and analytics, change the admin password and review activity
 - **Media library and Recovery** — Manage images, review revisions, create snapshots and export a backup
 

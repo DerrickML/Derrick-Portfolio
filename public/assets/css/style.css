@@ -20,7 +20,7 @@ body {
 body::before {
   content: "";
   position: fixed;
-  background: #040404 var(--site-background-image, url("../img/bg.png")) top right no-repeat;
+  background: #040404 var(--site-background-image, url("../generated/hero.webp")) top right no-repeat;
   background-size: cover;
   left: 0;
   right: 0;
@@ -1521,4 +1521,85 @@ body > section.section-show { visibility: visible; }
 
 .credits a:hover {
   color: #fff;
+}
+
+/* Keep the headline clear of the right-aligned portrait. */
+#header:not(.header-top) {
+  min-height: 100svh;
+  height: auto;
+  padding: 6rem 0;
+  background: linear-gradient(90deg, rgb(4 10 11 / 88%), rgb(4 10 11 / 62%) 44%, transparent 85%);
+}
+#header:not(.header-top) h1 { font-size: 4rem; line-height: 1.1; }
+#header:not(.header-top) h2 { max-width: min(30rem, 53%); line-height: 1.55; font-size: 1.35rem; }
+#header h2 span { color: #75edb5; border: 0; padding: 0; }
+.home-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 1.5rem; margin-top: 2rem; }
+.home-actions a, .resume-print, .case-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .7rem;
+  color: #fff;
+  font-weight: 600;
+  min-height: 44px;
+}
+.home-actions a:first-child, .resume-print {
+  background: #71efb6;
+  color: #031b13;
+  border: none;
+  border-radius: 6px;
+  padding: .7rem 1.2rem;
+}
+.home-actions a:first-child:hover, .resume-print:hover { background: #a1f9d3; }
+.home-actions a:last-child:hover, .case-link { color: #71efb6; }
+#header.header-top .home-actions { display: none; }
+#header:not(.header-top) .navbar { margin-top: 2.25rem; }
+#header:not(.header-top) .social-links { margin-top: 1.5rem; }
+#load-failure { position: fixed; z-index: 1030; bottom: 0; padding: .8rem; background: #331718; }
+.projects .project-card .card-body { padding: 1.6rem; }
+.projects .project-card .card-title { font-size: 1.45rem; line-height: 1.25; }
+.projects .project-card .card-text { font-size: 1rem; color: #d7dfe2; line-height: 1.65; }
+.projects .case-link { margin-top: 1rem; font-size: .9rem; }
+.resume-overview { grid-template-columns: 1fr auto; background: none; border: 0; padding: 0; }
+.resume-overview-intro, .resume-current { background: none; border: 0; padding: 0; }
+.resume-overview-intro p { max-width: 70ch; }
+.resume-current { justify-content: center; }
+.resume-card, .resume-overview { border-radius: 6px; }
+@media (max-width: 991px) {
+  body::before { background-image: var(--site-background-image, url("../generated/hero-small.webp")); }
+  #header:not(.header-top) .container { align-items: flex-start; padding: 0 1.5rem; }
+  #header:not(.header-top) h1 { font-size: 2.5rem; }
+  #header:not(.header-top) h2 { font-size: 1.1rem; }
+  #header:not(.header-top) .navbar:not(.navbar-mobile) { margin: 0; padding: 0; }
+}
+@media (max-width: 670px) {
+  body::before { background-position: 89% top; }
+  #header:not(.header-top) {
+    align-items: flex-end;
+    background: linear-gradient(transparent 5%, rgb(0 0 0 / 76%) 48%, #050807 98%);
+    padding: 40svh 0 2.5rem;
+  }
+  #header:not(.header-top) h1 { font-size: 2rem; }
+  #header:not(.header-top) h2 { max-width: 28rem; margin-top: .8rem; }
+  .home-actions { gap: 1rem; margin-top: 1.25rem; font-size: .95rem; }
+  .home-actions a:first-child { padding: .65rem .85rem; }
+  .resume-overview { grid-template-columns: 1fr; }
+  .resume-current { align-items: flex-start; }
+  #header.header-top .container { padding-right: 3.5rem; }
+  #header.header-top h1 { font-size: 1.25rem; }
+}
+@media print {
+  body:has(#resume.section-show) :is(#header, section:not(#resume), .resume-tabs, .resume-current, .resume-expand, .reading-progress, .section-title),
+  body::before { display: none !important; }
+  #resume.section-show, #resume .resume-panel, #resume .resume-extra, #resume .resume-card-grid {
+    position: static !important;
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    overflow: visible !important;
+    height: auto !important;
+    margin: 0;
+  }
+  #resume *, #resume { background: white !important; color: black !important; box-shadow: none !important; }
+  #resume .resume-card { break-inside: avoid; padding: 8pt 0; }
+  #resume .container { width: 100%; max-width: none; padding: 0; }
 }

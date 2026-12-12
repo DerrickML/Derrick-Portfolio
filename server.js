@@ -33,10 +33,11 @@ const { mysqlStorage, connect } = require('./lib/mysql-storage');
 const pool = offlineTest ? null : connect();
 const storage = pool ? mysqlStorage(pool) : createStorage(DATA_DIR);
 let reminderScanRunning = false;
+let subscriptionSaveRunning = false;
 
 const DEFAULT_SETTINGS = {
     email: {
-        host: 'derrickml.com',
+        host: 'mail.derrickml.com',
         port: 465,
         secure: true,
         user: '',
@@ -649,7 +650,7 @@ function escapeHtml(value) {
 }
 
 async function runSubscriptionReminderScan({ dryRun = false } = {}) {
-    if (reminderScanRunning) throw Object.assign(new Error('A reminder check is already running.'), { status: 409 });
+    if (reminderScanRunning || subscriptionSaveRunning) throw Object.assign(new Error('A reminder check is already running.'), { status: 409 });
     reminderScanRunning = true;
     try {
         const result = await scanSubscriptionReminders({ dryRun });
@@ -788,6 +789,22 @@ app.use(helmet({
 // Serve static files from the 'public' folder
 app.use('/assets/uploads', express.static(UPLOADS_DIR, { dotfiles: 'deny', maxAge: '7d', immutable: true }));
 app.use('/admin.html', async (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+const indexTemplate = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
+app.get(['/', '/index.html'], async (req, res) => {
+    const { profile, settings } = await storage.all(['profile', 'settings']);
+    if (!profile) return res.status(503).send('Portfolio unavailable. Please try again shortly.');
+    const origin = new URL(process.env.PUBLIC_ORIGIN || 'https://derrickml.com').origin;
+    const values = {
+        title: profile.meta?.title || profile.name,
+        name: profile.name,
+        tagline: profile.tagline?.replace(/<[^>]*>/g, ''),
+        description: profile.meta?.description || profile.aboutTitle,
+        keywords: profile.meta?.keywords || '',
+        canonical: origin + '/',
+        image: new URL(settings?.images?.profileImage || 'assets/generated/portrait.webp', origin).href,
+    };
+    res.set('Cache-Control', 'no-cache').type('html').send(indexTemplate.replace(/{{(\w+)}}/g, (_, key) => escapeHtml(values[key])));
+});
 app.use(express.static(PUBLIC_DIR));
 
 app.use(express.json({ limit: '1mb' }));
@@ -989,7 +1006,7 @@ app.post('/send-email', emailLimiter, async (req, res) => {
             res.status(500).json({ error: 'Error sending email' });
         } else {
             console.log('Message sent: %s', info.messageId);
-            res.json({ message: 'Email sent successfully!' });
+            res.json({ success: true, message: 'Email sent successfully!' });
         }
     });
 });
@@ -1137,12 +1154,22 @@ app.get('/api/admin/subscriptions', requireAuth, async (req, res) => {
     res.json(decorateSubscriptionsData(data));
 });
 
+async function saveSubscriptions(data, expected, reason) {
+    if (subscriptionSaveRunning || reminderScanRunning) throw Object.assign(new Error('A subscription operation is in progress.'), { status: 409 });
+    subscriptionSaveRunning = true;
+    try {
+        const current = await getSubscriptionsData();
+        const next = sanitizeSubscriptionsData({ ...data, reminderHistory: current.reminderHistory });
+        return await storage.save('subscriptions', next, reason, expected);
+    } finally { subscriptionSaveRunning = false; }
+}
+
 app.put('/api/admin/subscriptions', requireAuth, async (req, res) => {
     try {
         if (reminderScanRunning) throw Object.assign(new Error('A reminder check is running. Try saving again shortly.'), { status: 409 });
         const input = validateSubscriptions(req.body);
-        const data = sanitizeSubscriptionsData({ ...input, reminderHistory: (await getSubscriptionsData()).reminderHistory });
-        const saved = await storage.save('subscriptions', data, undefined, req.previousVersion);
+        const saved = await saveSubscriptions(input, req.previousVersion);
+        const data = saved.data;
         await setVersion(res, 'subscriptions', saved);
         await storage.record('Saved subscriptions');
         res.json({
@@ -1416,9 +1443,11 @@ app.post('/api/admin/revisions/:id/restore', requireAuth, async (req, res) => {
         if (revision.section === 'subscriptions' && reminderScanRunning) return res.status(409).json({ error: 'A reminder check is running. Try again shortly.' });
         let data;
         if (revision.section === 'site') data = sanitizeSite(validateSite(revision.data));
-        else if (revision.section === 'subscriptions') data = sanitizeSubscriptionsData({ ...validateSubscriptions(revision.data), reminderHistory: (await getSubscriptionsData()).reminderHistory });
+        else if (revision.section === 'subscriptions') data = validateSubscriptions(revision.data);
         else data = validate(revision.section, revision.data);
-        const saved = await storage.save(revision.section, data, 'Before restore', req.previousVersion);
+        const saved = revision.section === 'subscriptions'
+            ? await saveSubscriptions(data, req.previousVersion, 'Before restore')
+            : await storage.save(revision.section, data, 'Before restore', req.previousVersion);
         await storage.record('Restored revision', revision.section);
         await setVersion(res, revision.section, saved);
         res.json({ success: true, section: revision.section });
@@ -1441,8 +1470,9 @@ app.get('/api/admin/backup/export', requireAuth, async (req, res) => {
 });
 
 app.post('/api/admin/settings/verify-email', requireAuth, async (req, res) => {
-    const config = await getEmailConfig();
-    const version = (await resourceVersion('settings')).version;
+    const row = await storage.read('settings');
+    const config = await getEmailConfig(mergeDefaults(DEFAULT_SETTINGS, row.data));
+    const version = crypto.createHash('sha256').update(row.version).update(emailConfigVersion(config)).digest('hex');
     if (!config.user || !config.pass) return res.status(400).json({ error: 'Save your SMTP credentials first.' });
     const transporter = nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, auth: { user: config.user, pass: config.pass }, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000 });
     try {
@@ -1473,10 +1503,18 @@ app.get('/api/admin/dashboard', requireAuth, async (req, res) => {
             if (section === 'profile' && !value.meta?.description) issues.push({ section, message: 'Add a search description for your portfolio.' });
         } catch { issues.push({ section, message: `${section}: content is missing or invalid.` }); }
     }
-    const email = await getEmailConfig();
+    const automation = (await storage.read('automation')).data || {};
+    const email = await getEmailConfig(mergeDefaults(DEFAULT_SETTINGS, live.settings));
     const emailReady = !!(email.host && email.user && email.pass && email.to);
     const smtpCheck = (await storage.read('smtp-check')).data || {};
-    const subscriptions = decorateSubscriptionsData(sanitizeSubscriptionsData(await getSubscriptionsData()));
+    const subscriptions = decorateSubscriptionsData(sanitizeSubscriptionsData(live.subscriptions || DEFAULT_SUBSCRIPTIONS_DATA));
+    if (subscriptions.settings.enabled && subscriptions.summary.active &&
+        (!automation.lastRun || automation.status === 'failed' || Date.now() - Date.parse(automation.lastRun) > 3600000)) {
+        issues.push({ section: 'subscriptions', message: 'No successful reminder scan in the last hour.' });
+    }
+    if (emailReady && (!smtpCheck.success || smtpCheck.version !== sections.settings?.version)) {
+        issues.push({ section: 'settings', message: 'Verify your saved email connection.' });
+    }
     if (!emailReady) issues.push({ section: 'settings', message: 'SMTP configuration is incomplete.' });
     if (subscriptions.summary.expired) issues.push({ section: 'subscriptions', message: `${subscriptions.summary.expired} subscription(s) past renewal.` });
     const images = await imageReferences(live, false);
@@ -1492,8 +1530,8 @@ app.get('/api/admin/dashboard', requireAuth, async (req, res) => {
     }
     res.json({ counts, sections, issues, subscriptions: subscriptions.summary,
         upcoming: subscriptions.subscriptions.filter(item => item.status === 'active').sort((a, b) => a.renewalDate.localeCompare(b.renewalDate)).slice(0, 6),
-        email: { configured: emailReady, verified: Boolean(smtpCheck.success && smtpCheck.version === sections.settings.version), checkedAt: smtpCheck.checkedAt || null },
-        automation: { ...(await storage.read('automation')).data, configured: !!(await getCronSecret()) },
+        email: { configured: emailReady, verified: Boolean(smtpCheck.success && smtpCheck.version === sections.settings?.version), checkedAt: smtpCheck.checkedAt || null },
+        automation: { ...automation, configured: !!(await getCronSecret()) },
         latestRevision: (await storage.revisions())[0] || null, activity: (await storage.activity()).slice(0, 30), links,
     });
 });

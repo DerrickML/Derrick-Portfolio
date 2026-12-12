@@ -79,6 +79,12 @@ function setupEnv() {
     lines = [
       '# Server',
       'PORT=3003',
+      'BIND_HOST=127.0.0.1',
+      'DB_HOST=127.0.0.1',
+      'DB_PORT=3306',
+      'DB_NAME=derrick_portfolio',
+      'DB_USER=portfolio',
+      'DB_PASSWORD=replace_with_private_database_password',
       'NODE_ENV=development',
       `SESSION_SECRET=${randomSecret()}`,
       '',
@@ -89,7 +95,7 @@ function setupEnv() {
       '# Email / SMTP',
       'EMAIL_USERNAME=you@example.com',
       'EMAIL_PASSWORD=replace_with_email_or_app_password',
-      'EMAIL_HOST=derrickml.com',
+      'EMAIL_HOST=mail.derrickml.com',
       'EMAIL_PORT=465',
       'EMAIL_TO=you@example.com',
       '',
@@ -113,7 +119,7 @@ function setupEnv() {
   changes.push(updateOrAppendEnv(lines, values, 'ADMIN_PASSWORD_HASH', adminHash, Boolean(adminPassword)));
   changes.push(updateOrAppendEnv(lines, values, 'EMAIL_USERNAME', 'you@example.com'));
   changes.push(updateOrAppendEnv(lines, values, 'EMAIL_PASSWORD', 'replace_with_email_or_app_password'));
-  changes.push(updateOrAppendEnv(lines, values, 'EMAIL_HOST', 'derrickml.com'));
+  changes.push(updateOrAppendEnv(lines, values, 'EMAIL_HOST', 'mail.derrickml.com'));
   changes.push(updateOrAppendEnv(lines, values, 'EMAIL_PORT', '465'));
   changes.push(updateOrAppendEnv(lines, values, 'EMAIL_TO', 'you@example.com'));
   changes.push(updateOrAppendEnv(lines, values, 'CRON_SECRET', randomSecret(), true));
@@ -222,7 +228,7 @@ const files = {
   'projects.json': [],
   'settings.json': {
     email: {
-      host: 'derrickml.com',
+      host: 'mail.derrickml.com',
       port: 465,
       secure: true,
       user: '',
@@ -267,7 +273,7 @@ function main() {
     console.log('ADMIN_PASSWORD_HASH generated from ADMIN_PASSWORD.');
   }
   envResult.warnings.forEach(warning => console.warn(`Warning: ${warning}`));
-  console.log('Setup complete.');
+  console.log('Import staging complete. Configure MySQL before running npm run db:init once.');
 }
 
 main();

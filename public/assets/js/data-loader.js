@@ -27,6 +27,7 @@ document.addEventListener('DOMContentLoaded', async function () {
   }
 
   function setBackgroundImage(imagePath) {
+    if (imagePath === 'assets/img/bg.png') return;
     const safeUrl = sanitizeAssetUrl(imagePath);
     if (!safeUrl) return;
     document.documentElement.style.setProperty(
@@ -87,6 +88,10 @@ document.addEventListener('DOMContentLoaded', async function () {
     if (!site) return;
     const sections = site.sections || {};
     applyNavigation(site);
+    document.querySelectorAll('.home-actions a').forEach(link => {
+      link.hidden = sections[link.hash.slice(1)]?.enabled === false ||
+        site.navigation?.some(item => item.href === link.hash && item.enabled === false);
+    });
 
     setSectionTitle('#about .about-me', sections.about);
     setSectionTitle('#about .skills', sections.skills);
@@ -212,6 +217,8 @@ document.addEventListener('DOMContentLoaded', async function () {
       return await window.PortfolioData.fetchJson(url);
     } catch (err) {
       console.error(`Error loading ${url}:`, err);
+      const notice = document.getElementById('load-failure');
+      if (notice) notice.hidden = false;
       return null;
     }
   }
@@ -223,6 +230,10 @@ document.addEventListener('DOMContentLoaded', async function () {
   // ──────────────────────────────────────────────
   // 1. PROFILE (Header + About)
   // ──────────────────────────────────────────────
+  function portrait(url) {
+    return url === 'assets/img/me-0.png' ? 'assets/generated/portrait.webp' : url;
+  }
+
   function renderProfile(data, settings) {
     if (!data) return;
     const configuredProfileImage = settings?.images?.profileImage;
@@ -246,7 +257,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     // Profile image
     const profileImg = document.getElementById('profile-image');
     if (profileImg) {
-      profileImg.src = configuredProfileImage || data.profileImage;
+      profileImg.src = portrait(configuredProfileImage || data.profileImage);
       profileImg.alt = data.name;
     }
 
@@ -496,48 +507,16 @@ document.addEventListener('DOMContentLoaded', async function () {
     if (!overview) return;
     overview.innerHTML = '';
 
-    const currentRole = (data.experience || []).find(isCurrentResumeItem) || (data.experience || [])[0];
-    const totalExperience = (data.experience || []).length;
-    const totalEducation = (data.education || []).length;
-    const totalCertifications = (data.certifications || []).length;
-    const totalResearch = (data.research || []).length;
-
     const intro = el('div', 'resume-overview-intro');
-    intro.appendChild(el('span', 'resume-kicker', 'Professional profile'));
     intro.appendChild(el('h3', null, data.summary?.name || 'Resume'));
     intro.appendChild(el('p', null, data.summary?.text || ''));
-
-    const metrics = el('div', 'resume-metrics');
-    [
-      [totalExperience, 'Roles'],
-      [totalEducation, 'Degrees'],
-      [totalCertifications, 'Certifications'],
-      [totalResearch, 'Research'],
-    ].forEach(([value, label]) => {
-      const metric = el('div', 'resume-metric');
-      metric.appendChild(el('strong', null, String(value)));
-      metric.appendChild(el('span', null, label));
-      metrics.appendChild(metric);
-    });
-    intro.appendChild(metrics);
-
-    const spotlight = el('aside', 'resume-current');
-    spotlight.appendChild(el('span', 'resume-kicker', 'Current focus'));
-    if (currentRole) {
-      spotlight.appendChild(el('h4', null, currentRole.title || 'Current role'));
-      spotlight.appendChild(el('p', null, getResumeOrganization(currentRole)));
-      const meta = el('div', 'resume-current-meta');
-      appendResumePill(meta, currentRole.period, 'resume-pill resume-pill-current');
-      deriveResumeTags(currentRole).slice(0, 3).forEach(tag => appendResumePill(meta, tag, 'resume-tag'));
-      spotlight.appendChild(meta);
-    }
-
-    const quickNav = el('div', 'resume-quick-nav');
-    tabs.forEach(tab => {
-      appendResumePill(quickNav, `${tab.items.length} ${tab.shortLabel}`, 'resume-mini-stat');
-    });
-    spotlight.appendChild(quickNav);
-
+    const spotlight = el('div', 'resume-current');
+    const print = el('button', 'resume-print');
+    print.type = 'button';
+    print.appendChild(el('i', 'bi bi-printer me-2'));
+    print.appendChild(document.createTextNode('Print resume'));
+    print.addEventListener('click', () => window.print());
+    spotlight.appendChild(print);
     overview.appendChild(intro);
     overview.appendChild(spotlight);
   }
@@ -707,7 +686,7 @@ document.addEventListener('DOMContentLoaded', async function () {
       if (settings?.images?.backgroundImage) setBackgroundImage(settings.images.backgroundImage);
       if (settings?.analytics?.googleMeasurementId) loadAnalytics(settings.analytics.googleMeasurementId);
       const image = document.getElementById('profile-image');
-      if (profileRendered && image && settings?.images?.profileImage) image.src = settings.images.profileImage;
+      if (profileRendered && image && settings?.images?.profileImage) image.src = portrait(settings.images.profileImage);
     }),
     fetchJson('/api/site').then(applyPublicSite),
     fetchSection('profile').then(profile => {

@@ -85,6 +85,19 @@
   /**
    * Scrool with ofset on links with a class name .scrollto
    */
+  select('#load-failure button')?.addEventListener('click', () => location.reload());
+  let replaying = false;
+  function syncHistory() {
+    const links = select('#navbar .nav-link', true);
+    const desired = links.find(link => link.hash === location.hash && link.parentElement.style.display !== 'none');
+    replaying = true;
+    try { (desired || links[0]).click(); } finally { replaying = false; }
+  }
+  window.addEventListener('popstate', syncHistory);
+  on('click', '.home-actions a', function(e) {
+    e.preventDefault();
+    select('#navbar a[href="' + this.hash + '"]')?.click();
+  }, true);
   on('click', '#navbar .nav-link', function(e) {
     let section = select(this.hash)
     if (section) {
@@ -100,7 +113,7 @@
       })
 
       this.classList.add('active')
-      history.replaceState(null, '', this.hash)
+      if (!replaying && this.hash !== location.hash) history.pushState(null, '', this.hash)
       sections.forEach(item => {
         item.inert = item !== section;
         item.setAttribute('aria-hidden', String(item !== section));

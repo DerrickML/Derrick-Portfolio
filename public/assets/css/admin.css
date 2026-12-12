@@ -201,3 +201,23 @@ dialog p { color: var(--text-muted); line-height: 1.6; }
 }
 @media (max-width: 420px) { .media-grid { grid-template-columns: 1fr; } .save-status { flex: 1 0 100%; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+
+.load-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem;
+  padding: .8rem;
+  margin-bottom: .5rem;
+  background: rgba(240, 174, 75, .09);
+  border-left: 3px solid #f2b664;
+  overflow-wrap: anywhere;
+}
+.drag-handle:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+#revision-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+#workspace-errors li button { border: none; background: transparent; color: inherit; text-decoration: underline; text-align: left; }
+@media (max-width: 575px) {
+  .workspace-section, .editor-card, .main-content { min-width: 0; }
+  .issue-row, .status-row, .revision-row { overflow-wrap: anywhere; }
+}

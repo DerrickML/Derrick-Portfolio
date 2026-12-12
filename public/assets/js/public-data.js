@@ -18,13 +18,18 @@
     } catch { return ''; }
   }
 
-  async function fetchJson(url) {
+  async function request(url) {
     const draft = await payload;
     const section = url.match(/^\/api\/portfolio\/(\w+)$/)?.[1] || { '/api/site': 'site', '/api/settings/public': 'settings' }[url];
     if (draft && section && Object.hasOwn(draft, section)) return draft[section];
     const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error(`Unable to load content (${response.status}).`);
     return response.json();
+  }
+  let siteRequest;
+  function fetchJson(url) {
+    if (url !== '/api/site') return request(url);
+    return siteRequest ||= request(url).catch(error => { siteRequest = null; throw error; });
   }
   window.PortfolioData = { preview, safeUrl, fetchJson };
 })();

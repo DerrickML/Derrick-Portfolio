@@ -1,0 +1,28 @@
+[Unit]
+Description=Derrick portfolio
+After=network.target portfolio-db.service
+Wants=portfolio-db.service
+
+[Service]
+Type=simple
+User=derrick-portfolio
+Group=derrick-portfolio
+WorkingDirectory=/srv/derrick-portfolio/current
+EnvironmentFile=/etc/derrick-portfolio/runtime.env
+Environment=NODE_ENV=production
+Environment=BIND_HOST=127.0.0.1
+Environment=PORT=3187
+Environment=PUBLIC_ORIGIN=https://derrickml.com
+Environment=UPLOADS_DIR=/var/lib/derrick-portfolio/uploads
+ExecStart=/opt/portfolio-node24/bin/node server.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/derrick-portfolio
+
+[Install]
+WantedBy=multi-user.target

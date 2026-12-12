@@ -5,13 +5,19 @@
   <meta charset="utf-8">
   <meta content="width=device-width, initial-scale=1.0" name="viewport">
 
-  <title>Derrick L. Mayiku</title>
-  <meta name="description" content="">
-  <meta name="keywords" content="">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <meta name="keywords" content="{{keywords}}">
+  <meta property="og:type" content="profile">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:image" content="{{image}}">
+  <meta property="og:url" content="{{canonical}}">
+  <link rel="canonical" href="{{canonical}}">
 
   <!-- Favicons -->
-  <link href="assets/img/favicon.png" rel="icon">
-  <link href="assets/img/apple-touch-icon.png" rel="apple-touch-icon">
+  <link href="assets/generated/favicon.png" rel="icon">
+  <link href="assets/generated/touch.png" rel="apple-touch-icon">
 
   <!-- Google Fonts -->
   <link
@@ -44,8 +50,12 @@
   <header id="header">
     <div class="container" id="header-container">
 
-      <h1><a href="index.html" id="header-name">Loading...</a></h1>
-      <h2 id="header-tagline"></h2>
+      <h1><a href="index.html" id="header-name">{{name}}</a></h1>
+      <h2 id="header-tagline">{{tagline}}</h2>
+      <div class="home-actions">
+        <a href="#projects">Selected work <i aria-hidden="true" class="bi bi-arrow-down-right"></i></a>
+        <a href="#contact"><i aria-hidden="true" class="bi bi-envelope"></i> Contact me</a>
+      </div>
 
       <nav id="navbar" class="navbar" aria-label="Main navigation">
         <ul id="navigation-links">
@@ -64,6 +74,7 @@
 
     </div>
   </header><!-- End Header -->
+  <div id="load-failure" role="status" hidden>Some content could not load. <button type="button">Retry</button></div>
 
   <!-- ======= About Section ======= -->
   <section id="about" class="about">
@@ -78,7 +89,7 @@
 
       <div class="row">
         <div class="col-lg-4" data-aos="fade-right">
-          <img id="profile-image" src="" class="img-fluid" alt="">
+          <img id="profile-image" loading="lazy" class="img-fluid" alt="">
         </div>
         <div class="col-lg-8 pt-4 pt-lg-0 content" data-aos="fade-left">
           <h3 id="about-title"></h3>

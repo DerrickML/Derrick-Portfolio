@@ -77,7 +77,7 @@ document.addEventListener('DOMContentLoaded', function () {
         body: JSON.stringify(formData)
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      if (!response.ok || data.success !== true) {
         throw new Error(data.error || 'Unable to send your message.');
       }
 

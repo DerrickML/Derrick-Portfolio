@@ -1,0 +1,8 @@
+[Unit]
+Description=Private portfolio backup
+After=portfolio-db.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/portfolio-backup
+UMask=0077

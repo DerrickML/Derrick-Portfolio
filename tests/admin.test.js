@@ -103,6 +103,57 @@ before(async () => {
     admin = client(); await admin.login();
 });
 
+test('public HTML renders metadata and the owner name without JavaScript', async () => {
+    const page = await client().request('GET', '/');
+    assert.equal(page.status, 200);
+    assert.match(page.data, /id="header-name">Test Portfolio</);
+    assert.match(page.data, /property="og:title" content="Test Portfolio"/);
+    assert.doesNotMatch(page.data, /{{\w+}}/);
+});
+
+test('an unavailable editor can retry without reloading a healthy draft or dashboard', async () => {
+    const { JSDOM } = require('jsdom');
+    const dom = new JSDOM(fs.readFileSync(path.join(__dirname, '../public/admin.html'), 'utf8'), {
+        runScripts: 'outside-only', url: base + '/admin.html',
+    });
+    const { window } = dom;
+    let failed = true, overviewCount = 0;
+    const guest = client();
+    await guest.login();
+    const byId = id => window.document.getElementById(id);
+    window.matchMedia = () => ({matches:false, addEventListener() {}});
+    window.structuredClone = structuredClone;
+    window.CSS = { escape: value => value.replace(/[^a-z0-9_-]/gi, char => '\\' + char) };
+    window.AbortSignal = AbortSignal;
+    window.fetch = async url => {
+        if (url.endsWith('/dashboard')) overviewCount++;
+        if (url.endsWith('/skills') && failed) return new Response('Offline', {status:503});
+        const result = await guest.request('GET', url);
+        return new Response(JSON.stringify(result.data), {status:result.status, headers:result.headers});
+    };
+    async function waitFor(condition) {
+        for (let i = 0; i < 200; i++) {
+            if (condition()) return;
+            await new Promise(resolve => setTimeout(resolve, 20));
+        }
+        assert.fail('Editor did not settle: ' + byId('workspace-load').textContent);
+    }
+    try {
+        window.eval(fs.readFileSync(path.join(__dirname, '../public/assets/js/admin.js'), 'utf8'));
+        await waitFor(() => byId('workspace-load').querySelector('button') && byId('p-name').value);
+        assert.equal(byId('panel-skills').inert, true);
+        assert.equal(byId('preview-btn').disabled, true);
+        byId('p-name').value = 'Unpublished';
+        failed = false;
+        byId('workspace-load').querySelector('button').click();
+        await waitFor(() => !byId('workspace-load').textContent);
+        assert.equal(byId('panel-skills').inert, false);
+        assert.equal(byId('p-name').value, 'Unpublished');
+        assert.equal(byId('preview-btn').disabled, false);
+        assert.equal(overviewCount, 1);
+    } finally { window.close(); }
+});
+
 after(async () => {
     if (server) await new Promise(resolve => server.close(resolve));
     if (pool) await pool.end();

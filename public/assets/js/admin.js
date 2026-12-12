@@ -50,7 +50,12 @@ async function apiCall(url, method, body) {
   const res = await fetch(url, opts);
   const data = await readResponse(res);
   if (!res.ok) {
-    if (res.status === 401 && url !== '/api/admin/login') showLogin();
+    if (resource && method === 'GET' && res.headers.has('x-data-version')) versions[resource] = res.headers.get('x-data-version');
+    if ((res.status === 401 && url !== '/api/admin/login') || data.code === 'CSRF') {
+      csrfToken = '';
+      dataLoaded = false;
+      showLogin();
+    }
     throw Object.assign(new Error(data.error || `Request failed (${res.status}).`), { status: res.status, fields: data.fields, code: data.code });
   }
   if (data.csrfToken) csrfToken = data.csrfToken;
@@ -98,6 +103,9 @@ async function uploadImage(file, type) {
     body: file,
   });
   const data = await readResponse(res);
+  if (res.status === 401 || data.code === 'CSRF') {
+    csrfToken = ''; dataLoaded = false; showLogin();
+  }
   if (!res.ok) throw new Error(data.error || 'Upload failed');
   return data.path;
 }
@@ -124,7 +132,7 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
   const button = e.target.querySelector('button[type=submit]');
   button.disabled = true;
   try {
-    if (!csrfToken) await apiCall('/api/admin/check', 'GET');
+    await apiCall('/api/admin/check', 'GET');
     await apiCall('/api/admin/login', 'POST', {
       username: document.getElementById('login-username').value,
       password: document.getElementById('login-password').value,
@@ -159,7 +167,11 @@ async function checkAuth() {
   try {
     const res = await apiCall('/api/admin/check', 'GET');
     if (res.authenticated) await showDashboard();
-  } catch (e) { /* not logged in */ }
+  } catch (error) {
+    const notice = document.getElementById('login-error');
+    notice.textContent = error.message;
+    notice.style.display = 'block';
+  }
 }
 
 async function showDashboard() {
@@ -255,44 +267,69 @@ document.addEventListener('input', (e) => {
 // ──────────────────────────────────────────
 // LOAD DATA
 // ──────────────────────────────────────────
-async function loadAllData() {
-  try {
-    const sections = ['profile', 'skills', 'interests', 'resume', 'contact', 'projects'];
-    const results = await Promise.all([
-      ...sections.map(s => apiCall(`/api/admin/portfolio/${s}`, 'GET')),
-      apiCall('/api/admin/settings', 'GET'),
-      apiCall('/api/admin/site', 'GET'),
-      apiCall('/api/admin/subscriptions', 'GET'),
-    ]);
-    sections.forEach((s, i) => currentData[s] = results[i]);
-    currentSettings = results[sections.length];
-    currentSite = results[sections.length + 1];
-    subscriptionsData = results[sections.length + 2];
-    populateProfile(currentData.profile);
-    populateSkills(currentData.skills);
-    populateInterests(currentData.interests);
-    populateResume(currentData.resume);
-    populateContact(currentData.contact);
-    populateProjects(currentData.projects);
-    populateSettings(currentSettings);
-    populateSite(currentSite);
-    populateSubscriptions(subscriptionsData);
-    initSortable();
-    dataLoaded = true;
-    publicSections.forEach(section => savedRecords[section] = structuredClone(currentData[section]));
-    savedRecords.settings = structuredClone(currentSettings);
-    savedRecords.site = structuredClone(currentSite);
-    savedRecords.subscriptions = structuredClone(subscriptionsData);
-    [...publicSections, 'settings', 'site', 'subscriptions'].forEach(section => savedSnapshots[section] = JSON.stringify(collectResource(section)));
-    enhanceFields();
-    trackChanges();
-    await loadOverview().catch(error => showToast(error.message, true));
-    navigateTo(location.hash.slice(1) || 'overview', false);
-  } catch (err) {
-    showErrors(new Error('Error loading data: ' + err.message), 'content');
-    const retry = document.createElement('button'); retry.className = 'btn btn-outline-accent mt-2'; retry.textContent = 'Retry loading';
-    retry.addEventListener('click', loadAllData); document.getElementById('workspace-errors').appendChild(retry);
+const resources = [...publicSections, 'settings', 'site', 'subscriptions'];
+const unavailable = new Map();
+function resourcePanels(section) {
+  const ids = section === 'settings' ? ['settings-media', 'settings-email']
+    : section === 'site' ? ['settings-site', 'settings-labels'] : [section];
+  return ids.map(id => document.getElementById('panel-' + id));
+}
+
+function renderLoadState() {
+  const list = document.getElementById('workspace-load');
+  list.replaceChildren();
+  for (const [section, error] of unavailable) {
+    const row = document.createElement('div');
+    row.className = 'load-row';
+    row.textContent = section + (error ? ': ' + error : ' is loading...');
+    if (error) {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.className = 'btn btn-outline-accent';
+      retry.textContent = 'Retry ' + section;
+      retry.addEventListener('click', () => loadEditor(section));
+      row.appendChild(retry);
+    }
+    list.appendChild(row);
   }
+  document.getElementById('preview-btn').disabled = [...publicSections, 'site', 'settings'].some(key => unavailable.has(key));
+  updateSaveStatus();
+}
+
+async function loadEditor(section) {
+  unavailable.set(section, '');
+  resourcePanels(section).forEach(panel => { panel.inert = true; });
+  renderLoadState();
+  const url = publicSections.includes(section) ? '/api/admin/portfolio/' + section : '/api/admin/' + section;
+  try {
+    const data = await apiCall(url, 'GET');
+    if (!dataLoaded) return;
+    populateResource(section, data);
+    savedRecords[section] = structuredClone(data);
+    savedSnapshots[section] = JSON.stringify(collectResource(section));
+    unavailable.delete(section);
+    resourcePanels(section).forEach(panel => { panel.inert = false; });
+    if (section === 'profile') document.getElementById('dashboard-name').textContent = data.name;
+    if (section === 'settings') document.getElementById('dashboard-avatar').src = safeImagePath(data.images?.profileImage) || 'assets/generated/portrait.webp';
+  } catch (error) {
+    unavailable.set(section, error.message);
+  }
+  renderLoadState();
+}
+
+async function loadAllData() {
+  dataLoaded = true;
+  dirtyResources.clear();
+  resources.forEach(section => {
+    delete savedSnapshots[section];
+    delete savedRecords[section];
+    delete versions[section];
+    unavailable.set(section, '');
+  });
+  navigateTo(location.hash.slice(1) || 'overview', false);
+  if (activeSection !== 'overview') loadOverview().catch(error => showToast(error.message, true));
+  await Promise.all(resources.map(loadEditor));
+  trackChanges();
 }
 
 // ──────────────────────────────────────────
@@ -1409,6 +1446,29 @@ function initSortable() {
   sortableInstances.length = 0;
 
   document.querySelectorAll('.sortable-list').forEach(list => {
+    list.querySelectorAll('.drag-handle').forEach(handle => {
+      handle.tabIndex = 0;
+      handle.title = 'Move with the up and down arrow keys';
+      handle.setAttribute('aria-label', 'Reorder item');
+      handle.setAttribute('role', 'button');
+      handle.onkeydown = event => {
+        if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        const item = [...list.children].find(node => node.contains(handle));
+        const index = [...list.children].indexOf(item);
+        const moveTo = index + (event.key === 'ArrowUp' ? -1 : 1);
+        if (!list.children[moveTo]) return;
+        if (list.id === 'projects-list') {
+          projectsData.splice(moveTo, 0, projectsData.splice(index, 1)[0]);
+          renderProjectList();
+        } else {
+          list.insertBefore(item, list.children[moveTo + (moveTo > index ? 1 : 0)] || null);
+        }
+        list.children[moveTo].querySelector('.drag-handle')?.focus();
+        trackChanges();
+      };
+    });
+    if (typeof Sortable === 'undefined') return;
     const instance = new Sortable(list, {
       handle: '.drag-handle',
       animation: 200,
@@ -1469,9 +1529,11 @@ function draftKey(section) { return `portfolio-draft-v1:${section}`; }
 function storedDraft(section) { try { return JSON.parse(sessionStorage.getItem(draftKey(section))); } catch { return null; } }
 function clearStoredDraft(section) { try { sessionStorage.removeItem(draftKey(section)); } catch { /* Storage can be disabled. */ } }
 
-function trackChanges() {
+function trackChanges(changed) {
   if (!dataLoaded) return;
-  for (const section of [...publicSections, 'site']) {
+  const drafts = [...publicSections, 'site'];
+  for (const section of changed ? drafts.filter(key => key === changed) : drafts) {
+    if (unavailable.has(section)) continue;
     if (isDirty(section)) {
       dirtyResources.add(section);
       try { sessionStorage.setItem(draftKey(section), JSON.stringify({ data: collectResource(section), version: versions[section], at: new Date().toISOString() })); }
@@ -1482,16 +1544,25 @@ function trackChanges() {
   }
   document.querySelectorAll('.sidebar-nav a').forEach(link => {
     const sections = link.dataset.section === 'settings' ? ['site', 'settings'] : [link.dataset.section];
-    link.classList.toggle('has-changes', sections.some(isDirty));
+    if (!changed || sections.includes(changed)) link.classList.toggle('has-changes', sections.some(isDirty));
   });
   updateSaveStatus();
 }
 
+const draftTimers = new Map();
+function scheduleDraft(section) {
+  if (!section) return;
+  clearTimeout(draftTimers.get(section));
+  draftTimers.set(section, setTimeout(() => { draftTimers.delete(section); trackChanges(section); }, 160));
+  updateSaveStatus();
+}
+window.addEventListener('pagehide', () => trackChanges());
+
 function updateSaveStatus() {
   const resource = currentResource();
-  document.getElementById('workspace-status').hidden = !resource || !dataLoaded;
+  document.getElementById('workspace-status').hidden = !resource || !dataLoaded || unavailable.has(resource);
   document.getElementById('draft-banner').hidden = true;
-  if (!resource || !dataLoaded) return;
+  if (!resource || !dataLoaded || unavailable.has(resource)) return;
   const dirty = isDirty(resource);
   const busy = pendingSaves.has(resource);
   const status = document.getElementById('save-status');
@@ -1509,8 +1580,9 @@ function updateSaveStatus() {
 }
 
 async function saveResource(section, showMessage = true) {
-  if (!dataLoaded || pendingSaves.has(section)) return false;
+  if (!dataLoaded || unavailable.has(section) || pendingSaves.has(section)) return false;
   if (!isDirty(section)) return true;
+  if (section === 'settings' && !await confirmAction('Save settings?', 'Changes in both Images and Email will be saved together.', 'Save settings')) return false;
   pendingSaves.add(section);
   const panel = document.getElementById(`panel-${['settings', 'site'].includes(section) ? 'settings' : section}`);
   panel.inert = true;
@@ -1554,10 +1626,23 @@ function showErrors(error, section) {
     const list = document.createElement('ul');
     error.fields.slice(0, 20).forEach(field => {
       const item = document.createElement('li');
-      item.textContent = `${field.path || section}: ${field.message}`;
-      list.appendChild(item);
       const input = findValidationField(section, field.path);
+      const project = section === 'projects' && projectsData[Number(field.path.split('.')[0])];
+      const name = project ? project.title + ' / ' + field.path.split('.').at(-1) : field.path || section;
+      const target = document.createElement(input || project ? 'button' : 'span');
+      target.textContent = name + ': ' + field.message;
       if (input) input.setAttribute('aria-invalid', 'true');
+      if (input || project) {
+        target.type = 'button';
+        target.addEventListener('click', () => {
+          if (project) return openProjectEditor(Number(field.path.split('.')[0]));
+          const tab = input.closest('[role="tabpanel"]');
+          if (tab?.hidden) document.getElementById(tab.getAttribute('aria-labelledby')).click();
+          input.focus();
+        });
+      }
+      item.appendChild(target);
+      list.appendChild(item);
     });
     container.appendChild(list);
   }
@@ -1837,7 +1922,7 @@ async function previewSubscriptionCheck() {
 }
 
 function openPreview() {
-  if (!dataLoaded) return;
+  if (!dataLoaded || document.getElementById('preview-btn').disabled) return;
   const hash = { profile: 'header', skills: 'about', interests: 'about', resume: 'resume', projects: 'projects', contact: 'contact' }[activeSection] || 'header';
   document.getElementById('public-preview').src = `/?preview=1#${hash}`;
   const dialog = document.getElementById('preview-dialog');
@@ -1859,13 +1944,13 @@ document.addEventListener('input', event => {
   if (event.target.id === 'media-search') return renderMedia();
   if (event.target.id === 'media-picker-search') return renderMediaPicker();
   if (event.target.id === 'icon-search') return renderIconOptions();
-  if (event.target.closest('#dashboard')) trackChanges();
+  if (event.target.closest('#dashboard')) scheduleDraft(currentResource());
 });
 document.addEventListener('change', event => {
   if (event.target.id === 'media-unused') return renderMedia();
   if (event.target.id === 'recovery-filter') return renderRecovery();
   if (event.target.id === 'sub-status-filter') renderSubscriptionsList();
-  if (event.target.closest('#dashboard')) trackChanges();
+  if (event.target.closest('#dashboard')) scheduleDraft(currentResource());
 });
 document.addEventListener('click', async event => {
   const close = event.target.closest('[data-close-dialog]');
@@ -1886,7 +1971,21 @@ document.addEventListener('click', async event => {
     if (revision) {
       selectedRevision = await apiCall(`/api/admin/revisions/${revision.dataset.viewRevision}`, 'GET');
       document.getElementById('revision-title').textContent = `${selectedRevision.section} - ${formatDate(selectedRevision.createdAt)}`;
-      document.getElementById('revision-content').textContent = JSON.stringify(selectedRevision.data, null, 2);
+      const old = selectedRevision.data;
+      const saved = savedRecords[selectedRevision.section];
+      const changes = [];
+      if (saved) {
+        const keys = new Set([...Object.keys(saved), ...Object.keys(old)]);
+        for (const key of keys) {
+          if (['reminderHistory', 'summary'].includes(key) && selectedRevision.section === 'subscriptions') continue;
+          if (JSON.stringify(saved[key]) === JSON.stringify(old[key])) continue;
+          const label = Array.isArray(old) ? 'Item ' + (Number(key) + 1) : key;
+          changes.push(label + '\nCurrent: ' + JSON.stringify(saved[key] ?? null, null, 2)
+            + '\nRestore: ' + JSON.stringify(old[key] ?? null, null, 2));
+        }
+      }
+      document.getElementById('revision-content').textContent = saved ? changes.join('\n\n') || 'No changes.' : JSON.stringify(old, null, 2);
+      document.getElementById('restore-revision').disabled = !versions[selectedRevision.section];
       document.getElementById('revision-dialog').showModal();
     }
   } catch (error) { showToast(error.message, true); }
@@ -1953,6 +2052,9 @@ document.getElementById('restore-revision').addEventListener('click', async () =
     const value = await apiCall(publicSections.includes(revision.section) ? `/api/admin/portfolio/${revision.section}` : `/api/admin/${revision.section}`, 'GET');
     savedRecords[revision.section] = structuredClone(value);
     populateResource(revision.section, value); savedSnapshots[revision.section] = JSON.stringify(collectResource(revision.section)); clearStoredDraft(revision.section);
+    unavailable.delete(revision.section);
+    resourcePanels(revision.section).forEach(panel => { panel.inert = false; });
+    renderLoadState();
     document.getElementById('revision-dialog').close(); trackChanges(); await loadRecovery(); showToast('Revision restored.');
   } catch (error) { showToast(error.message, true); } finally { button.disabled = false; }
 });

@@ -136,6 +136,23 @@ function fakeClock() {
 
 const contactIds = ['contact-form', 'submitButton', 'captchaModal', 'captchaAnswer', 'checkCaptcha', 'captchaQuestion', 'mailMessage', 'captchaMessage'];
 
+test('an HTML success page from a proxy never clears a contact message', async () => {
+  const app = fixture([...contactIds, 'name', 'email', 'subject', 'message']);
+  const clock = fakeClock();
+  Object.assign(app.context, { setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout });
+  app.context.window.PortfolioData = { preview: false };
+  app.context.fetch = async () => new Response('<html>Unavailable</html>', { status: 200 });
+  let cleared = false;
+  app.elements['contact-form'].reset = () => { cleared = true; };
+  app.load('contact-form.js');
+  app.start();
+  app.elements.captchaAnswer.value = '4';
+  await app.elements.checkCaptcha.emit('click');
+  await flush();
+  assert.equal(cleared, false);
+  assert.match(app.elements.mailMessage.textContent, /Unable to send/);
+});
+
 test('a replacement contact error survives the previous message timeout', async () => {
   const app = fixture(contactIds);
   const clock = fakeClock();

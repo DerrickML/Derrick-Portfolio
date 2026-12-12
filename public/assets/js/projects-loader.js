@@ -15,6 +15,11 @@ document.addEventListener('DOMContentLoaded', function () {
       siteLabels = site?.projects || {};
       renderFilters(allProjects);
       renderCards(allProjects);
+      if (site?.sections?.projects?.enabled !== false && location.hash === '#projects') {
+        const id = new URLSearchParams(location.search).get('project');
+        const selected = allProjects.find(project => project.id === id);
+        if (selected) openProjectModal(selected);
+      }
     })
     .catch(() => {
       const message = document.createElement('p'); message.textContent = 'Projects are temporarily unavailable.';
@@ -75,7 +80,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     projects.forEach((project, index) => {
       const col = document.createElement('div');
-      col.className = 'col-lg-4 col-md-6 project-card-col';
+      col.className = (projects.length > 2 ? 'col-lg-4 ' : '') + 'col-md-6 project-card-col';
       col.dataset.category = project.category || '';
 
 
@@ -97,23 +102,10 @@ document.addEventListener('DOMContentLoaded', function () {
         img.alt = project.title || 'Project image';
         img.loading = 'lazy';
         // Fallback on error
-        img.addEventListener('error', () => {
-          img.remove();
-          const placeholder = document.createElement('div');
-          placeholder.className = 'no-image-placeholder';
-          const icon = document.createElement('i');
-          icon.className = 'bi bi-kanban';
-          placeholder.appendChild(icon);
-          imgWrap.appendChild(placeholder);
-        });
+        img.addEventListener('error', () => { imgWrap.hidden = true; });
         imgWrap.appendChild(img);
       } else {
-        const placeholder = document.createElement('div');
-        placeholder.className = 'no-image-placeholder';
-        const icon = document.createElement('i');
-        icon.className = 'bi bi-kanban';
-        placeholder.appendChild(icon);
-        imgWrap.appendChild(placeholder);
+        imgWrap.hidden = true;
       }
 
       // Hover overlay with "View Details" hint
@@ -181,6 +173,13 @@ document.addEventListener('DOMContentLoaded', function () {
         body.appendChild(techWrap);
       }
 
+      const details = document.createElement('span');
+      details.className = 'case-link';
+      details.textContent = siteLabels.viewDetailsLabel || 'View details';
+      const arrow = document.createElement('i');
+      arrow.className = 'bi bi-arrow-up-right';
+      details.appendChild(arrow);
+      body.appendChild(details);
       card.appendChild(body);
       col.appendChild(card);
       grid.appendChild(col);
@@ -319,8 +318,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Show modal
     const opener = document.activeElement;
-    document.getElementById('projectModal').addEventListener('hidden.bs.modal', () => opener?.focus(), { once: true });
+    const url = new URL(location.href);
+    url.searchParams.set('project', project.id);
+    history.replaceState(null, '', url);
+    document.getElementById('projectModal').addEventListener('hidden.bs.modal', () => {
+      const current = new URL(location.href);
+      current.searchParams.delete('project');
+      history.replaceState(null, '', current);
+      opener?.focus();
+    }, { once: true });
     const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('projectModal'));
+    window.addEventListener('popstate', () => modal.hide(), { once: true });
     modal.show();
   }
 

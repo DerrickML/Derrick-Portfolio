@@ -1,0 +1,22 @@
+[Unit]
+Description=MySQL 8.4 for Derrick portfolio
+After=local-fs.target
+
+[Service]
+User=portfolio-db
+Group=portfolio-db
+RuntimeDirectory=portfolio-db
+RuntimeDirectoryMode=0750
+Environment=LD_LIBRARY_PATH=/opt/portfolio-mysql/usr/lib/x86_64-linux-gnu
+ExecStart=/opt/portfolio-mysql/usr/sbin/mysqld --no-defaults --basedir=/opt/portfolio-mysql/usr --datadir=/var/lib/portfolio-db --socket=/run/portfolio-db/mysql.sock --pid-file=/run/portfolio-db/mysql.pid --skip-networking --mysqlx=OFF --secure-file-priv=NULL --skip-log-bin --innodb-buffer-pool-size=128M --max-connections=32 --performance-schema=OFF --local-infile=OFF
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=120
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/portfolio-db
+ProtectHome=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

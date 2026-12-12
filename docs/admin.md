@@ -33,9 +33,9 @@ The library shows size, grouping, and saved references. Only unreferenced upload
 
 ## Recovery And Export
 
-Every successful content/configuration save retains a copy of the previous file. There are at most 30 revisions per section. **Create snapshot** records all nine content/configuration files. Review a revision before restoring it; restoration first backs up the current file. Subscription restoration preserves current delivery history to avoid re-sending already delivered reminders. Restoring Settings does not reset credentials.
+Every successful content/configuration save retains a copy of the previous record. There are at most 30 revisions per section. **Create snapshot** records all nine content/configuration files. Review a revision before restoring it; restoration first backs up the current file. Subscription restoration preserves current delivery history to avoid re-sending already delivered reminders. Restoring Settings does not reset credentials.
 
-**Export backup** downloads a versioned JSON bundle containing all nine files and uploaded image bytes (up to 100 MB of media). The export includes private subscription details. Store it securely. It excludes `.env`, `secrets.json`, active sessions, and historical revisions. Recovery snapshots are on the same disk as the application; they do not protect against server/disk loss.
+**Export backup** downloads a versioned JSON bundle containing all nine sections and uploaded image bytes (up to 100 MB of media). The export includes private subscription details. Store it securely. It excludes `.env`, `secrets.json`, active sessions, and historical revisions. Recovery snapshots are on the same disk as the application; they do not protect against server/disk loss.
 
 To restore an export into a new directory:
 
@@ -43,30 +43,17 @@ To restore an export into a new directory:
 npm run restore:backup -- portfolio-backup-2026-09-11.json ./restored-portfolio
 ```
 
-The destination must not exist. The entire bundle is validated before a new directory is created. Existing content is never overwritten. The command creates `restored-portfolio/data/` and `restored-portfolio/uploads/`. Review the restored content, stop the application, and set `DATA_DIR` and `UPLOADS_DIR` in `.env` to those absolute directories. Restore `.env` and `secrets.json` separately from a secure server backup, or reconfigure the admin and SMTP credentials. `npm run setup` can create missing defaults in the configured data directory, then `npm start` starts the restored application.
-
-For disaster recovery, regularly back up `.env`, the complete `data/` directory, and `public/assets/uploads/` (or your configured directories) to a separate disk/service. Restrict filesystem access to the app's Linux user. Do not place private storage under `public/`.
+The destination must not exist. The restored data/ and uploads/ are staging directories, not live data. Set DATA_DIR to the staged data and use [the migration steps](setup.md) against a fresh database. Set UPLOADS_DIR to the matching restored media. Reconfigure credentials separately. Check the new site before switching, preserving the previous database and uploads.
 
 ## Runtime Files
 
-In addition to the ten initial JSON files, these private files/directories are created automatically as needed:
-
-| Path | Contents |
-| --- | --- |
-| `data/revisions/` | Previous content versions, 30 per editable section |
-| `data/sessions/` | Persistent sessions, 24-hour expiry |
-| `data/activity.json` | Latest 200 administrative events; no passwords or request bodies |
-| `data/automation.json` | Last reminder run time, outcome, and count |
-| `data/smtp-check.json` | Last SMTP verification and configuration version |
-| `data/link-check.json` | Last saved-link check results |
-
-New private files are created with owner-only permissions where supported. Existing deployments should verify their directory permissions. Keep these paths gitignored and outside the public document root.
+MySQL stores the nine editable sections, secrets and diagnostic states in portfolio_sections. Revisions, activity and sessions have dedicated tables. The application never reads the staging JSON at runtime. Media remains in UPLOADS_DIR. Back up the database, credentials and media together. Do not restore active sessions. See the [Webdock runbook](webdock/README.md) for the daily backup schedule.
 
 ## Deployment And Testing
 
 Use Node.js 20.9 or newer; choose Node.js 22 or 24 for production according to the [Node.js release schedule](https://nodejs.org/en/about/previous-releases). Image processing requires Sharp's platform package, so install dependencies on the deployment platform with optional dependencies enabled (`npm ci`). Do not copy Windows `node_modules` to Linux.
 
-Run one Node process per data directory. The JSON store and reminder lock are designed for this topology. Do not use PM2 cluster mode or share the directory between app instances. Multiple schedulers can call the same process; overlapping scans are rejected with `409`. Delivery history prevents repeats on later scans, and non-digest delivery records each successful email before moving to the next. SMTP delivery and filesystem writes cannot form one transaction: a crash after SMTP accepts a message but before history is saved can still cause a retry. Reminder offsets apply on the scheduled local calendar day; missed days are not automatically replayed.
+Run one Node process per database. The media operations and reminder lock are designed for this topology. Do not use PM2 cluster mode or share the directory between app instances. Multiple schedulers can call the same process; overlapping scans are rejected with `409`. Delivery history prevents repeats on later scans, and non-digest delivery records each successful email before moving to the next. SMTP delivery and database writes cannot form one transaction: a crash after SMTP accepts a message but before history is saved can still cause a retry. Reminder offsets apply on the scheduled local calendar day; missed days are not automatically replayed.
 
 Set `NODE_ENV=production`, serve HTTPS through one trusted reverse proxy, and configure a random `SESSION_SECRET` of at least 32 characters. Restrict direct access to the Node port. Admin cookies are HttpOnly, SameSite=Lax, and Secure in production.
 

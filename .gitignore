@@ -6,3 +6,6 @@ public/games/
 public/assets/uploads/
 public/private/dogs/
 /data
+/public/assets/generated/
+.env.*
+!.env.example

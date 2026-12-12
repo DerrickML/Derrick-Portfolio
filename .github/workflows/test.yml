@@ -16,19 +16,22 @@ jobs:
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h localhost"
+          --health-cmd="mysql -h 127.0.0.1 -utester -pdisposable-test-password portfolio_test_ci -e 'SELECT 1'"
           --health-interval=5s --health-timeout=5s --health-retries=25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
+      - name: Pin the test container's MySQL public key
+        run: docker cp "${{ job.services.mysql.id }}:/var/lib/mysql/public_key.pem" "$RUNNER_TEMP/mysql-server.pem"
       - run: npm test
         env:
           PORTFOLIO_TEST_MYSQL: "1"
+          DB_PUBLIC_KEY_FILE: ${{ runner.temp }}/mysql-server.pem
           DB_USER: tester
           DB_PASSWORD: disposable-test-password
           DB_NAME: portfolio_test_ci

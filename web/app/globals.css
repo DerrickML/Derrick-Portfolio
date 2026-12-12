@@ -4,13 +4,13 @@
 @source "./";
 @font-face {
   font-family: "DM Sans";
-  src: url("../../mockup/assets/dm-sans.woff2") format("woff2");
+  src: url("../artwork/dm-sans.woff2") format("woff2");
   font-weight: 100 1000;
   font-display: swap;
 }
 @font-face {
   font-family: Signature;
-  src: url("../../mockup/assets/signature.woff2") format("woff2");
+  src: url("../artwork/signature.woff2") format("woff2");
   font-display: swap;
 }
 :root {
@@ -40,7 +40,6 @@ button, a, summary { -webkit-tap-highlight-color: transparent; touch-action: man
 ::selection { color: white; background: var(--blue); }
 [hidden] { display: none !important; }
 img { display: block; width: 100%; height: auto; }
-.bi { line-height: 1; }
 .skip { position: fixed; left: 1rem; top: -6rem; background: white; padding: 1rem; z-index: 5; }
 .skip:focus { top: 1rem; }
 .wrap { width: min(86%, 1190px); margin-inline: auto; }

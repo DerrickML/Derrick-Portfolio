@@ -23,7 +23,7 @@ Next.js and TypeScript render the public portfolio. Express 5 handles the editor
 | **Auth** | express-session, bcryptjs |
 | **Security** | helmet (CSP), express-rate-limit |
 | **Email** | Nodemailer |
-| **Frontend** | HTML5, CSS3, JavaScript, Bootstrap 5 |
+| **Frontend** | Next.js, React, TypeScript, Tailwind CSS, Lucide |
 | **Data** | MySQL 8.4 (InnoDB), persistent media directory |
 
 ---
@@ -57,20 +57,12 @@ Derrick-Portfolio/
 │   ├── subscription-reminder-wrangler.example.toml
 │   └── README.md
 │
-└── public/                # Static frontend
-    ├── index.html         # Main portfolio page
-    ├── admin.html         # Admin dashboard
-    └── assets/
-        ├── css/style.css
-        ├── img/
-        ├── js/
-        │   ├── main.js          # Core section navigation and UI logic
-        │   ├── data-loader.js   # Fetches JSON data, renders sections
-        │   ├── admin.js         # Admin auth, form editors, save logic
-        │   ├── contact-form.js  # Contact form submission
-        │   ├── projects-loader.js # Project cards, filters, modal details
-        │   └── testimonials.js  # Testimonials carousel
-        └── vendor/              # Bootstrap, icon fonts, Swiper, etc.
+├── public/assets/         # Original images, generated images and local uploads
+└── web/                   # Next.js app with its own npm lockfile
+    ├── app/admin/         # React Portfolio Studio
+    ├── app/               # Public pages, case studies, Insights and resume
+    ├── artwork/           # Source artwork and licensed fonts
+    └── scripts/           # Asset generation and browser/route checks
 ```
 
 ---
@@ -141,7 +133,7 @@ npx nodemon
 npm start
 ```
 
-Express starts on **http://127.0.0.1:3003**. It still serves the original frontend as a fallback.
+Express serves only the API and image assets on **http://127.0.0.1:3003**.
 In a second terminal run `npm ci --prefix web` and `npm --prefix web run dev`, then open
 **http://127.0.0.1:3188** or **http://127.0.0.1:3188/admin**. Use that exact loopback hostname
 for same-origin development. Set PORTFOLIO_API in the web process if the backend port changes.
@@ -149,10 +141,11 @@ Never copy the backend credentials into the Next.js project.
 
 Run `npm test`, `npm --prefix web run build` and `npm --prefix web test` before a release.
 The last command launches the built application on port 3198 against a disposable API.
-Optional `npm --prefix web run test:browser` uses Chrome on Windows or Playwright Chromium on Linux,
-reads the public portfolio from derrickml.com and tests an isolated local editor on synthetic credentials.
-It needs port 3197 free. Screenshots go under ignored tmp/. It does not publish to the live site.
-The web build uses artwork and licensed DM Sans and signature fonts from mockup/assets.
+Run `npm --prefix web run test:browser` with Chrome on Windows or Playwright Chromium on Linux
+(`npx playwright install --with-deps chromium --only-shell` in `web/`). This runs in CI and uses
+synthetic local data and credentials. It needs port 3197 free. Screenshots go under ignored tmp/.
+The browser checks do not need the live website or a configured database.
+The web build uses artwork and licensed DM Sans and signature fonts from web/artwork.
 See [deployment](docs/webdock/README.md) for the two production services.
 
 ---
@@ -197,7 +190,7 @@ See [deployment](docs/webdock/README.md) for the two production services.
 | `GET` | `/api/admin/revisions` | List recovery points |
 | `GET` | `/api/admin/revisions/:id` | Review one recovery point |
 | `POST` | `/api/admin/revisions/:id/restore` | Restore with a current `If-Match` version |
-| `POST` | `/api/admin/backups` | Snapshot all editable files |
+| `POST` | `/api/admin/backups` | Snapshot all editable sections |
 | `GET` | `/api/admin/backup/export` | Download content and uploaded media, excluding credentials |
 | `POST` | `/api/admin/links/check` | Check saved public links |
 
@@ -227,16 +220,18 @@ Admin writes require `X-CSRF-Token`; PUT saves also require `If-Match`. See [the
 
 ## 🧑‍💼 Admin Panel
 
-Access at `/admin.html` after starting the server. Features:
+Access at `/admin` after starting both processes. Features:
 
 - **Profile** — Edit name, tagline, about text, personal details, social links, SEO meta
 - **Skills** — Add/remove skills with percentage sliders
-- **Interests** — Manage interests with icon classes and color pickers
+- **Interests** — Manage interest names and accent colours
 - **Resume** — Full editor for summary, experience, education, certifications, honors, research
 - **Contact** — Edit address, emails, phones, social links
 - **Projects** — Add, edit, delete, and reorder project cards
 - **Subscriptions** — Track renewals for domains, SaaS, hosting, and client services with multiple email reminders per item
-- **Settings** — Configure SMTP, admin password, site images, analytics, public navigation, section labels, section visibility, project labels, contact labels, and testimonials source
+- **Appearance, Site & navigation, Insights** — Manage the design, menus, labels, visibility, testimonials source and articles together
+- **Settings and Security** — Configure SMTP, site images and analytics, change the admin password and review activity
+- **Media library and Recovery** — Manage images, review revisions, create snapshots and export a backup
 
 Published changes persist in MySQL and are reflected on the public site.
 

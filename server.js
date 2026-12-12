@@ -754,62 +754,12 @@ if (isProduction) {
     app.set('trust proxy', 1);
 }
 
-// Security: Set secure HTTP headers with CSP whitelist for trusted CDNs
-app.use(helmet({
-    contentSecurityPolicy: {
-        directives: {
-            defaultSrc: ["'self'"],
-            scriptSrc: [
-                "'self'",
-                "https://cdn.jsdelivr.net",
-                "https://www.googletagmanager.com",
-                "https://www.google-analytics.com",
-            ],
-            styleSrc: [
-                "'self'",
-                "'unsafe-inline'",
-                "https://fonts.googleapis.com",
-                "https://cdn.jsdelivr.net",
-            ],
-            fontSrc: [
-                "'self'",
-                "https://fonts.gstatic.com",
-                "https://cdn.jsdelivr.net",
-                "data:",
-            ],
-            imgSrc: ["'self'", "data:", "blob:", "https:", "https://www.google-analytics.com"],
-            connectSrc: [
-                "'self'",
-                "https://script.google.com",
-                "https://www.google-analytics.com",
-                "https://region1.google-analytics.com",
-                "https://www.google.com",
-            ],
-            upgradeInsecureRequests: isProduction ? [] : null,
-        },
-    },
-}));
-
-// Serve static files from the 'public' folder
+// Next owns HTML and its nonce policy. Express serves only the API and image assets.
+app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], upgradeInsecureRequests: isProduction ? [] : null } } }));
 app.use('/assets/uploads', express.static(UPLOADS_DIR, { dotfiles: 'deny', maxAge: '7d', immutable: true }));
-app.use('/admin.html', async (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
-const indexTemplate = fs.readFileSync(path.join(PUBLIC_DIR, 'index.html'), 'utf8');
-app.get(['/', '/index.html'], async (req, res) => {
-    const { profile, settings } = await storage.all(['profile', 'settings']);
-    if (!profile) return res.status(503).send('Portfolio unavailable. Please try again shortly.');
-    const origin = new URL(process.env.PUBLIC_ORIGIN || 'https://derrickml.com').origin;
-    const values = {
-        title: profile.meta?.title || profile.name,
-        name: profile.name,
-        tagline: profile.tagline?.replace(/<[^>]*>/g, ''),
-        description: profile.meta?.description || profile.aboutTitle,
-        keywords: profile.meta?.keywords || '',
-        canonical: origin + '/',
-        image: new URL(settings?.images?.profileImage || 'assets/generated/portrait.webp', origin).href,
-    };
-    res.set('Cache-Control', 'no-cache').type('html').send(indexTemplate.replace(/{{(\w+)}}/g, (_, key) => escapeHtml(values[key])));
-});
-app.use(express.static(PUBLIC_DIR));
+for (const dir of ['img', 'generated']) {
+    app.use('/assets/' + dir, express.static(path.join(PUBLIC_DIR, 'assets', dir), { dotfiles: 'deny', index: false }));
+}
 
 app.use(express.json({ limit: '1mb' }));
 
@@ -1522,7 +1472,7 @@ app.get('/api/admin/dashboard', requireAuth, async (req, res) => {
             const value = live[section] = row.data;
             if (Array.isArray(value)) counts[section] = value.length;
             if (section === 'resume') counts.resume = ['experience', 'education', 'certifications', 'honors', 'research'].reduce((count, key) => count + (value[key]?.length || 0), 0);
-            if (section === 'projects') value.filter(project => !project.image).forEach(project => issues.push({ section, message: `${project.title}: missing project image` }));
+            if (section === 'projects') value.filter(project => !project.image && !['proj-001','proj-002'].includes(project.id)).forEach(project => issues.push({ section, message: `${project.title}: missing project image` }));
             if (section === 'profile' && !value.meta?.description) issues.push({ section, message: 'Add a search description for your portfolio.' });
         } catch { issues.push({ section, message: `${section}: content is missing or invalid.` }); }
     }

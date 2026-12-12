@@ -11,7 +11,7 @@
     "setup:data": "node scripts/setup-data.js",
     "restore:backup": "node scripts/restore-backup.js",
     "test": "npm run check && node --test tests/*.test.js",
-    "check": "node --check server.js && node --check lib/mysql-storage.js && node --check scripts/import-data.js && node --check scripts/setup-data.js && node --check scripts/restore-backup.js && node --check public/assets/js/admin.js && node --check public/assets/js/public-data.js && node --check public/assets/js/contact-form.js && node --check public/assets/js/data-loader.js && node --check public/assets/js/main.js && node --check public/assets/js/motion.js && node --check public/assets/js/projects-loader.js && node --check public/assets/js/testimonials.js && node --check workers/subscription-reminder-cron.mjs",
+    "check": "node --check server.js && node --check lib/content.js && node --check lib/mysql-storage.js && node --check scripts/build-assets.js && node --check scripts/import-data.js && node --check scripts/setup-data.js && node --check scripts/restore-backup.js && node --check workers/subscription-reminder-cron.mjs",
     "start": "node server.js"
   },
   "engines": {
@@ -33,11 +33,9 @@
     "sanitize-html": "^2.17.7",
     "session-file-store": "^1.5.0",
     "sharp": "^0.35.4",
-    "sortablejs": "^1.15.7",
     "zod": "^4.6.2"
   },
   "devDependencies": {
-    "jsdom": "^29.1.1",
     "nodemon": "^3.1.7"
   }
 }

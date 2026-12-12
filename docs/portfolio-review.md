@@ -1,6 +1,6 @@
 # Portfolio review | 12 December 2026
 
-**Historical pre-migration assessment.** See [current operations](webdock/README.md) for the MySQL deployment.
+**Historical pre-migration assessment.** Code references below refer to [the old source tree at 8178601](https://github.com/DerrickML/Derrick-Portfolio/tree/8178601). See [current operations](webdock/README.md) for the MySQL and Next.js deployment.
 
 Baseline: `main` at `8178601`, checked against GitHub. The local JSON is the working content baseline, not a confirmed copy of the last cPanel deployment. See the [Webdock runbook](webdock/README.md) for release instructions and rollback.
 

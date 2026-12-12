@@ -1,5 +1,5 @@
 {
-  "watch": ["server.js", "public", "data"],
-  "ext": "js,json,html,css",
+  "watch": ["server.js", "lib"],
+  "ext": "js",
   "exec": "node server.js"
 }

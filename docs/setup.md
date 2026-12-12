@@ -1,6 +1,6 @@
 # Local setup and migration
 
-Use Node 24, MySQL 8.4 and `npm ci`. The install builds WebP images, icons and the local sortable library. No production database is needed for `npm test`.
+Use Node 24, MySQL 8.4, `npm ci` and `npm ci --prefix web`. The install builds WebP images and icons. No production database is needed for `npm test`.
 
 1. Create an empty MySQL database with utf8mb4 and a dedicated account. For example, from an authenticated local MySQL administrator session:
 
@@ -17,7 +17,7 @@ SOURCE scripts/schema.sql
 4. Prefer DB_SOCKET on Linux. For local TCP with caching_sha2_password, point DB_PUBLIC_KEY_FILE at a trusted copy of the MySQL server's public_key.pem for full authentication. Do not use plaintext TCP to a remote database.
 5. Review the source files listed in the README. Run `npm run db:import -- --check`, then `npm run db:import` once. By default it skips old credentials. Only add `--include-secrets` for a vetted secrets.json. MySQL overrides for the admin hash and SMTP password take precedence over .env. Sessions, old logs, historical revisions and diagnostic files are not imported. Uploaded media must be copied separately.
 6. Alternative for local schema owners: `npm run db:init` creates the tables and imports in one command if the account has CREATE privileges. The normal server does not require DDL access. Tables persist after a rejected import. Data inserts and read-back verification are transactional. Never re-import during upgrades.
-7. Run `npm test`, then `npm start`. Open http://127.0.0.1:3003/admin.html. Change credentials in Settings, verify the SMTP hostname, test authentication and confirm delivery separately. Configure just one reminder scheduler. Real delivery is disabled on the initial Webdock baseline until subscriptions are enabled in Settings.
+7. Run `npm test`, then `npm start`. In a second shell run `npm --prefix web run dev`. Open http://127.0.0.1:3188/admin. Change credentials in Security, verify SMTP in Settings, and confirm delivery separately. Configure only one scheduler and review Subscriptions > Reminder settings before enabling real delivery.
 
 For integration testing, use a dedicated **empty** database named portfolio_test_<unique_suffix>, grant the test user schema permissions only there, set the matching DB_* environment variables and PORTFOLIO_TEST_MYSQL=1 before running npm test. Never use a production database. The test setup refuses to replace existing sections.
 

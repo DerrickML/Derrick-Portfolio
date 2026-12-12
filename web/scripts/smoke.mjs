@@ -15,7 +15,6 @@ const data={
   settings:{images:{},analytics:{}}
 };
 const backend=createServer((req,res)=>{
-  if(req.url==='/admin.html')return res.end('<title>Editor</title>');
   if(req.url!=='/api/public/portfolio')res.statusCode=404;
   res.setHeader('Content-Type','application/json');
   res.end(JSON.stringify(data));
@@ -32,7 +31,7 @@ try {
     if(await fetch(base+'/robots.txt').then(r=>r.ok).catch(()=>false))break;
     await new Promise(resolve=>setTimeout(resolve,250));
   }
-  for(const [path,text] of Object.entries({'/':'Test Project','/admin':'Editor','/resume':'Built a product','/projects/test-project--abc':'New website','/insights/first':'Hello reader','/sitemap.xml':'/insights/first'})) {
+  for(const [path,text] of Object.entries({'/':'Test Project','/admin':'Portfolio Studio','/resume':'Built a product','/projects/test-project--abc':'New website','/insights/first':'Hello reader','/sitemap.xml':'/insights/first'})) {
     const r=await fetch(base+path);
     assert.equal(r.status,200,path);
     const body=await r.text();

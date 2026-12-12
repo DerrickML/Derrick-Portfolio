@@ -2,7 +2,7 @@
 
 Open `/admin` and sign in with the configured administrator account. The old `/admin.html` URL redirects to it. The Overview page shows content issues, upcoming renewals, saved email configuration, reminder activity, recovery points, and recent administrative activity.
 
-**Next.js publishing**: Settings > Appearance controls the hero name, signature, location, timezone, default theme, accent, GitHub and social sharing image. Images controls the portrait and brush background. Visitors can override the default theme in their browser. Settings > Insights manages plain text articles with unique lowercase hyphenated slugs. Unchecked articles save privately, even after publishing the Site settings. Check Publish on site and save to include an article at `/insights/<slug>`. Keep slugs stable after sharing. Appearance, Insights, Site and Public labels share one version and save together.
+**Next.js publishing**: Appearance controls the hero name, signature, location, timezone, default theme, accent, GitHub and social sharing image. Settings > Site images controls the portrait and brush background. Visitors can override the default theme in their browser. Insights manages plain text articles with unique lowercase hyphenated slugs. Unchecked articles save privately, even after publishing the Site settings. Check Publish on site and save to include an article at `/insights/<slug>`. Keep slugs stable after sharing. Appearance, Insights and Site & navigation share one version and save together.
 
 Project drafts can include a challenge, outcome and up to 20 gallery images. The full resume and PDF reflect published resume records. Turning off a section hides its detail routes and sitemap entries, but is not a privacy boundary for public profile, project or resume data: remove confidential content entirely. Only use public-safe information in those fields.
 
@@ -13,19 +13,19 @@ Project drafts can include a challenge, outcome and up to 20 gallery images. The
 - Save buttons stay disabled until the section changes. The status bar shows the last saved time, pending changes, and saving state.
 - Public-content drafts and public site labels are stored in `sessionStorage` for the current browser tab. Reloading offers **Resume draft** or discard. Signing out clears these drafts. Closing the tab clears them according to the browser's session-storage lifecycle.
 - SMTP credentials and private subscription details are never persisted in browser draft storage. Their unsaved edits stay in memory; the browser warns before leaving.
-- Switching admin sections preserves unsaved edits. **Discard** restores the last loaded version; **Reload latest saved version** fetches the current server version.
-- Concurrent editing is detected using content versions. A stale save returns `409` without replacing the server file. Reload the latest version before continuing. Resuming an older stored draft requires an explicit choice to replace the working copy.
+- Switching admin sections preserves staged edits. Use **Apply to draft** before leaving a dialog. **Discard** restores the last loaded version; **Reload latest version** fetches the current server version.
+- Concurrent editing is detected using content versions. A stale save returns `409` without replacing the database record. Reload the latest version before continuing. Resuming an older stored draft requires an explicit choice to replace the working copy.
 - **Preview** opens the actual public portfolio with current public drafts. The desktop and mobile controls change its frame size. Drafts are passed only to a same-origin child frame; SMTP credentials and subscription data are excluded. Analytics and contact submission are disabled in this preview.
 
 ## Settings
 
-Settings is grouped into Site, Images, Email, Security, Public labels, and Automation.
+Settings saves Site images, Email delivery and Analytics together.
 
-- Site controls navigation, public section visibility, and the testimonials source.
-- Images controls the background, About photo, and analytics. Upload an image, paste a web URL, or browse existing uploads.
-- Email controls SMTP. Leave the password blank to preserve its current value. **Verify saved connection** checks SMTP connection/authentication without sending mail. It does not prove mailbox delivery. Changing saved settings invalidates that verification status.
+- Site & navigation controls labels, navigation, public section visibility, and the testimonials source.
+- Site images controls the background and About photo. Upload an image, paste a web URL, or browse existing uploads.
+- Email delivery controls SMTP. Leave the password blank to preserve its current value. **Verify saved connection** checks SMTP connection/authentication without sending mail. It does not prove mailbox delivery. Changing saved settings invalidates that verification status.
 - Security changes the admin password and lists recent activity. A password change rotates the current session and invalidates other logged-in sessions. Passwords must be at least 12 characters and at most 72 UTF-8 bytes, matching bcrypt's input limit.
-- Automation shows the last reminder run. A configured token does not mean cron is installed or running; confirm the last-run timestamp after setting up your scheduler.
+- Subscriptions > Reminder settings controls notification preferences and dry runs. Check Delivery history for sent reminders. Overview shows the last reminder run. A configured token does not mean cron is installed or running; confirm the last-run timestamp after setting up your scheduler.
 
 ## Media
 
@@ -37,7 +37,7 @@ The library shows size, grouping, and saved references. Only unreferenced upload
 
 ## Recovery And Export
 
-Every successful content/configuration save retains a copy of the previous record. There are at most 30 revisions per section. **Create snapshot** records all nine content/configuration files. Review a revision before restoring it; restoration first backs up the current file. Subscription restoration preserves current delivery history to avoid re-sending already delivered reminders. Restoring Settings does not reset credentials.
+Every successful content/configuration save retains a copy of the previous record. There are at most 30 revisions per section. **Create snapshot** records all nine sections. Review a revision before restoring it; restoration first backs up the current record. Subscription restoration preserves current delivery history to avoid re-sending already delivered reminders. Restoring Settings does not reset credentials.
 
 **Export backup** downloads a versioned JSON bundle containing all nine sections and uploaded image bytes (up to 100 MB of media). The export includes private subscription details. Store it securely. It excludes `.env`, `secrets.json`, active sessions, and historical revisions. Recovery snapshots are on the same disk as the application; they do not protect against server/disk loss.
 

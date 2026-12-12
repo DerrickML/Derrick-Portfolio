@@ -39,3 +39,6 @@ jobs:
       - run: npm audit --prefix web --audit-level=high
       - run: npm --prefix web run build
       - run: npm --prefix web test
+      - run: npx playwright install --with-deps chromium --only-shell
+        working-directory: web
+      - run: npm --prefix web run test:browser

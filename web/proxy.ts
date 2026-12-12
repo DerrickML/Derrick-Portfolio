@@ -15,4 +15,4 @@ export function proxy(request:NextRequest) {
   response.headers.set('Content-Security-Policy',policy);
   return response;
 }
-export const config = { matcher: ['/', '/projects/:path*','/insights/:path*','/resume'] };
+export const config = { matcher: ['/', '/projects/:path*','/insights/:path*','/resume','/admin'] };

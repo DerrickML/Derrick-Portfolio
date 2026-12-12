@@ -283,8 +283,8 @@ try {
   await page.goto('/');
   await expect(page.locator('h1')).toContainText('Local');
   const reviewsSection = page.locator('#testimonials');
-  const track = page.locator('.review-track');
-  const position = () => track.evaluate((el) => el.getBoundingClientRect().left);
+  // Embla wraps the track transform at the loop boundary while the card moves continuously.
+  const position = () => page.locator('.review-slide').first().evaluate((el) => el.getBoundingClientRect().left);
   await reviewsSection.scrollIntoViewIfNeeded();
   await expect(reviewsSection).toHaveAttribute('data-style', 'accent');
   await expect(reviewsSection).toHaveAttribute('data-columns', '2');
@@ -343,6 +343,13 @@ try {
   console.log(
     'Responsive layout, navigation, theme, project, resume, testimonials, admin sign-in, draft and publish passed'
   );
+} catch (error) {
+  if (process.env.GITHUB_ACTIONS) {
+    const line = error.stack?.match(/browser\.mjs:(\d+)/)?.[1] || 1;
+    const message = error.message.slice(0, 500).replaceAll('%', '%25').replaceAll('\r', '').replaceAll('\n', '%0A');
+    console.error(`::error file=web/scripts/browser.mjs,line=${line}::${message}`);
+  }
+  throw error;
 } finally {
   await browser?.close();
   child.kill();

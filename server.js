@@ -11,7 +11,7 @@ const session = require('express-session');
 const FileStore = require('session-file-store')(session);
 const sharp = require('sharp');
 const { validate, validateSite, validateSubscriptions, safeUrl } = require('./lib/content');
-const { createStorage, writeAtomic, CONTENT_SECTIONS } = require('./lib/admin-storage');
+const { createStorage, CONTENT_SECTIONS } = require('./lib/admin-storage');
 require('dotenv').config();
 
 const app = express();
@@ -19,10 +19,6 @@ const isProduction = process.env.NODE_ENV === 'production';
 const PORT = process.env.PORT || 3003;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const SETTINGS_FILE = path.join(DATA_DIR, 'settings.json');
-const SITE_FILE = path.join(DATA_DIR, 'site.json');
-const SECRETS_FILE = path.join(DATA_DIR, 'secrets.json');
-const SUBSCRIPTIONS_FILE = path.join(DATA_DIR, 'subscriptions.json');
 const UPLOADS_DIR = path.resolve(process.env.UPLOADS_DIR || path.join(PUBLIC_DIR, 'assets', 'uploads'));
 function containsPath(parent, child) {
     const relative = path.relative(parent, child);
@@ -31,8 +27,11 @@ function containsPath(parent, child) {
 if (containsPath(PUBLIC_DIR, DATA_DIR) || containsPath(UPLOADS_DIR, DATA_DIR)) {
     throw new Error('DATA_DIR must not be inside a publicly served directory.');
 }
-const storage = createStorage(DATA_DIR);
-const AUTOMATION_FILE = path.join(DATA_DIR, 'automation.json');
+// File fixtures are isolated to the offline test suite. Normal startup requires MySQL.
+const offlineTest = process.env.NODE_ENV === 'test' && process.env.PORTFOLIO_TEST_MYSQL !== '1';
+const { mysqlStorage, connect } = require('./lib/mysql-storage');
+const pool = offlineTest ? null : connect();
+const storage = pool ? mysqlStorage(pool) : createStorage(DATA_DIR);
 let reminderScanRunning = false;
 
 const DEFAULT_SETTINGS = {
@@ -156,44 +155,16 @@ function mergeDefaults(defaults, value) {
     return merged;
 }
 
-function readJsonFile(filePath, fallback) {
-    try {
-        return mergeDefaults(fallback, JSON.parse(fs.readFileSync(filePath, 'utf8')));
-    } catch (err) {
-        if (err.code !== 'ENOENT') {
-            console.error(`Error reading ${path.basename(filePath)}:`, err.message);
-        }
-        return mergeDefaults(fallback, {});
-    }
+async function readData(section, defaults) {
+    const { data } = await storage.read(section);
+    if (data === undefined) throw new Error('Missing portfolio section: ' + section);
+    return mergeDefaults(defaults, data);
 }
 
-function writeJsonAtomic(filePath, data) {
-    writeAtomic(filePath, data);
-}
-
-function getSettings() {
-    return readJsonFile(SETTINGS_FILE, DEFAULT_SETTINGS);
-}
-
-function saveSettings(settings) {
-    writeJsonAtomic(SETTINGS_FILE, mergeDefaults(DEFAULT_SETTINGS, settings));
-}
-
-function getSite() {
-    return readJsonFile(SITE_FILE, DEFAULT_SITE);
-}
-
-function saveSite(site) {
-    writeJsonAtomic(SITE_FILE, mergeDefaults(DEFAULT_SITE, site));
-}
-
-function getSecrets() {
-    return readJsonFile(SECRETS_FILE, DEFAULT_SECRETS);
-}
-
-function saveSecrets(secrets) {
-    writeJsonAtomic(SECRETS_FILE, mergeDefaults(DEFAULT_SECRETS, secrets));
-}
+function getSettings() { return readData('settings', DEFAULT_SETTINGS); }
+function getSite() { return readData('site', DEFAULT_SITE); }
+function getSecrets() { return readData('secrets', DEFAULT_SECRETS); }
+function getSubscriptionsData() { return readData('subscriptions', DEFAULT_SUBSCRIPTIONS_DATA); }
 
 function cleanString(value, maxLength = 500) {
     if (typeof value !== 'string') {
@@ -220,7 +191,7 @@ function cleanPort(value, fallback) {
     return Number.isInteger(port) && port > 0 && port <= 65535 ? port : fallback;
 }
 
-function sanitizeSettings(input, currentSettings = getSettings()) {
+function sanitizeSettings(input, currentSettings) {
     const email = input?.email || {};
     const images = input?.images || {};
     const analytics = input?.analytics || {};
@@ -313,10 +284,9 @@ function sanitizeSite(input) {
     });
 }
 
-function getAdminSettingsResponse() {
-    const settings = getSettings();
-    const secrets = getSecrets();
-    const emailConfig = getEmailConfig(settings, secrets);
+async function getAdminSettingsResponse(settings) {
+    const secrets = await getSecrets();
+    const emailConfig = await getEmailConfig(settings, secrets);
     return {
         ...settings,
         email: {
@@ -329,7 +299,9 @@ function getAdminSettingsResponse() {
     };
 }
 
-function getEmailConfig(settings = getSettings(), secrets = getSecrets()) {
+async function getEmailConfig(settings, secrets) {
+    settings ||= await getSettings();
+    secrets ||= await getSecrets();
     const host = settings.email.host || process.env.EMAIL_HOST || DEFAULT_SETTINGS.email.host;
     const port = cleanPort(settings.email.port || process.env.EMAIL_PORT, DEFAULT_SETTINGS.email.port);
     const secure = typeof settings.email.secure === 'boolean' ? settings.email.secure : port === 465;
@@ -345,22 +317,14 @@ function emailConfigVersion(config) {
         .update(JSON.stringify(config)).digest('hex');
 }
 
-function getAdminPasswordHash() {
-    const secrets = getSecrets();
+async function getAdminPasswordHash() {
+    const secrets = await getSecrets();
     return secrets.adminPasswordHash || process.env.ADMIN_PASSWORD_HASH || '';
 }
 
-function getCronSecret() {
-    const secrets = getSecrets();
+async function getCronSecret() {
+    const secrets = await getSecrets();
     return process.env.CRON_SECRET || secrets.cronSecret || '';
-}
-
-function getSubscriptionsData() {
-    return readJsonFile(SUBSCRIPTIONS_FILE, DEFAULT_SUBSCRIPTIONS_DATA);
-}
-
-function saveSubscriptionsData(data) {
-    writeJsonAtomic(SUBSCRIPTIONS_FILE, mergeDefaults(DEFAULT_SUBSCRIPTIONS_DATA, data));
 }
 
 function cleanNumber(value, fallback = 0) {
@@ -607,7 +571,7 @@ function getDueSubscriptionReminders(data, now = new Date()) {
 }
 
 async function sendConfiguredEmail({ to, subject, text, html }) {
-    const emailConfig = getEmailConfig();
+    const emailConfig = await getEmailConfig();
     if (!emailConfig.user || !emailConfig.pass) {
         throw new Error('Email service is not configured.');
     }
@@ -690,12 +654,12 @@ async function runSubscriptionReminderScan({ dryRun = false } = {}) {
     try {
         const result = await scanSubscriptionReminders({ dryRun });
         if (!dryRun) {
-            writeAtomic(AUTOMATION_FILE, { lastRun: new Date().toISOString(), status: 'success', count: result.count, sent: result.sent });
-            storage.record('Reminders checked', `${result.count} due; ${result.sent ? 'email sent' : 'nothing sent'}`);
+            await storage.write('automation', { lastRun: new Date().toISOString(), status: 'success', count: result.count, sent: result.sent });
+            await storage.record('Reminders checked', `${result.count} due; ${result.sent ? 'email sent' : 'nothing sent'}`);
         }
         return result;
     } catch (error) {
-        if (!dryRun) writeAtomic(AUTOMATION_FILE, { lastRun: new Date().toISOString(), status: 'failed', message: 'Reminder check failed. Check SMTP configuration and server logs.' });
+        if (!dryRun) await storage.write('automation', { lastRun: new Date().toISOString(), status: 'failed', message: 'Reminder check failed. Check SMTP configuration and server logs.' });
         throw error;
     } finally {
         reminderScanRunning = false;
@@ -703,9 +667,9 @@ async function runSubscriptionReminderScan({ dryRun = false } = {}) {
 }
 
 async function scanSubscriptionReminders({ dryRun = false } = {}) {
-    const data = sanitizeSubscriptionsData(getSubscriptionsData());
+    const data = sanitizeSubscriptionsData(await getSubscriptionsData());
     const { due, zoned } = getDueSubscriptionReminders(data, new Date());
-    const recipientEmail = data.settings.recipientEmail || getEmailConfig().to;
+    const recipientEmail = data.settings.recipientEmail || (await getEmailConfig()).to;
 
     if (!due.length || dryRun) {
         return {
@@ -744,7 +708,7 @@ async function scanSubscriptionReminders({ dryRun = false } = {}) {
             recipientEmail,
         })),
     ].slice(-20000);
-    saveSubscriptionsData(data);
+    await storage.write('subscriptions', data);
     }
 
     return {
@@ -823,14 +787,14 @@ app.use(helmet({
 
 // Serve static files from the 'public' folder
 app.use('/assets/uploads', express.static(UPLOADS_DIR, { dotfiles: 'deny', maxAge: '7d', immutable: true }));
-app.use('/admin.html', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
+app.use('/admin.html', async (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 app.use(express.static(PUBLIC_DIR));
 
 app.use(express.json({ limit: '1mb' }));
 
 // Session middleware for admin auth
-fs.mkdirSync(path.join(DATA_DIR, 'sessions'), { recursive: true, mode: 0o700 });
-const sessionStore = new FileStore({
+if (offlineTest) fs.mkdirSync(path.join(DATA_DIR, 'sessions'), { recursive: true, mode: 0o700 });
+const sessionStore = storage.sessions || new FileStore({
     path: path.join(DATA_DIR, 'sessions'), ttl: 86400, retries: 0,
     reapInterval: process.env.NODE_ENV === 'test' ? -1 : 3600,
     logFn: () => {},
@@ -850,7 +814,7 @@ app.use(session({
 }));
 
 app.use('/api/admin/check', rateLimit({ windowMs: 15 * 60 * 1000, limit: 60, skip: isAuthenticated, standardHeaders: true, legacyHeaders: false }));
-app.use('/api/admin', (req, res, next) => {
+app.use('/api/admin', async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     if (!req.session.csrfToken && req.path === '/check') req.session.csrfToken = crypto.randomBytes(32).toString('hex');
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
@@ -888,31 +852,31 @@ const adminLoginLimiter = rateLimit({
 const PORTFOLIO_SECTIONS = ['profile', 'skills', 'interests', 'resume', 'contact', 'projects'];
 
 // Generic endpoint to serve portfolio data from JSON files
-app.get('/api/portfolio/:section', (req, res) => {
+app.get('/api/portfolio/:section', async (req, res) => {
     const section = req.params.section;
     if (!PORTFOLIO_SECTIONS.includes(section)) {
         return res.status(404).json({ error: 'Section not found' });
     }
-    const filePath = path.join(DATA_DIR, `${section}.json`);
     try {
-        const data = fs.readFileSync(filePath, 'utf8');
-        res.json(JSON.parse(data));
+        const { data } = await storage.read(section);
+        if (data === undefined) throw new Error('Section unavailable');
+        res.json(data);
     } catch (err) {
         console.error(`Error reading ${section}.json:`, err.message);
         res.status(500).json({ error: 'Error loading data' });
     }
 });
 
-app.get('/api/settings/public', (req, res) => {
-    const settings = getSettings();
+app.get('/api/settings/public', async (req, res) => {
+    const settings = await getSettings();
     res.json({
         images: settings.images,
         analytics: settings.analytics,
     });
 });
 
-app.get('/api/site', (req, res) => {
-    res.json(getSite());
+app.get('/api/site', async (req, res) => {
+    res.json(await getSite());
 });
 
 /**
@@ -922,7 +886,7 @@ app.get('/api/site', (req, res) => {
 // Add this route to serve the testimonials data
 app.get('/api/testimonials', async (req, res) => {
     try {
-        const site = getSite();
+        const site = await getSite();
         if (!site.sections.testimonials?.enabled || !site.testimonials.sourceUrl) {
             return res.json([]);
         }
@@ -963,14 +927,14 @@ app.get('/api/testimonials', async (req, res) => {
 
 
 // Define the route for the email sending functionality
-app.get('/api/contact/challenge', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }), (req, res) => {
+app.get('/api/contact/challenge', rateLimit({ windowMs: 15 * 60 * 1000, limit: 30, standardHeaders: true, legacyHeaders: false }), async (req, res) => {
     const left = crypto.randomInt(1, 10);
     const right = crypto.randomInt(1, 10);
     req.session.contactChallenge = { answer: String(left + right), expires: Date.now() + 5 * 60 * 1000 };
     res.set('Cache-Control', 'no-store').json({ question: `What is ${left} + ${right}?` });
 });
 
-app.post('/send-email', emailLimiter, (req, res) => {
+app.post('/send-email', emailLimiter, async (req, res) => {
     const challenge = req.session.contactChallenge;
     delete req.session.contactChallenge;
     if (!challenge || challenge.expires < Date.now() || String(req.body?.answer || '').trim() !== challenge.answer) {
@@ -992,7 +956,7 @@ app.post('/send-email', emailLimiter, (req, res) => {
     if (!emailRegex.test(email)) {
         return res.status(400).json({ error: 'Invalid email address format.' });
     }
-    const emailConfig = getEmailConfig();
+    const emailConfig = await getEmailConfig();
     if (!emailConfig.user || !emailConfig.pass) {
         return res.status(500).json({ error: 'Email service is not configured.' });
     }
@@ -1033,38 +997,39 @@ app.post('/send-email', emailLimiter, (req, res) => {
 
 /*======= ADMIN PANEL =======*/
 // Auth middleware
-function requireAuth(req, res, next) {
-    if (isAuthenticated(req)) {
+async function requireAuth(req, res, next) {
+    if (await isAuthenticated(req)) {
         return next();
     }
     return res.status(401).json({ error: 'Unauthorized. Please log in.' });
 }
 
-function authVersion() {
-    return crypto.createHash('sha256').update(getAdminPasswordHash()).digest('hex');
+async function authVersion() {
+    return crypto.createHash('sha256').update(await getAdminPasswordHash()).digest('hex');
 }
 
-function isAuthenticated(req) {
-    return !!(req.session?.isAdmin && req.session.authVersion === authVersion());
+async function isAuthenticated(req) {
+    return !!(req.session?.isAdmin && req.session.authVersion === await authVersion());
 }
 
-function resourceVersion(section) {
-    const metadata = storage.version(section);
-    if (section === 'settings') {
-        metadata.version = crypto.createHash('sha256').update(metadata.version).update(emailConfigVersion(getEmailConfig())).digest('hex');
-    }
-    return metadata;
+async function resourceVersion(section, row) {
+    const { version, savedAt, data } = row || await storage.read(section);
+    if (section !== 'settings') return { version, savedAt };
+    const config = await getEmailConfig(mergeDefaults(DEFAULT_SETTINGS, data));
+    return { version: crypto.createHash('sha256').update(version).update(emailConfigVersion(config)).digest('hex'), savedAt };
 }
 
-function setVersion(res, section) {
-    const metadata = resourceVersion(section);
+async function setVersion(res, section, row) {
+    const metadata = await resourceVersion(section, row);
     res.set('X-Data-Version', metadata.version);
-    if (metadata.savedAt) res.set('X-Saved-At', metadata.savedAt);
+    if (metadata.savedAt) res.set('X-Saved-At', new Date(metadata.savedAt).toISOString());
     return metadata;
 }
 
-function requireVersion(req, res, section) {
-    const metadata = setVersion(res, section);
+async function requireVersion(req, res, section) {
+    const row = await storage.read(section);
+    req.previousVersion = row.version;
+    const metadata = await setVersion(res, section, row);
     if (!req.get('if-match')) {
         res.status(428).json({ error: 'Reload this section before saving.', code: 'VERSION_REQUIRED' });
         return false;
@@ -1081,17 +1046,17 @@ function adminError(res, error, fallback) {
     return res.status(error.status || 500).json({ error: error.status ? error.message : fallback, fields: error.fields });
 }
 
-app.use('/api/admin', (req, res, next) => {
+app.use('/api/admin', async (req, res, next) => {
     if (req.method !== 'PUT') return next();
     const match = req.path.match(/^\/(?:portfolio\/)?(profile|skills|interests|resume|contact|projects|settings|site|subscriptions)$/);
     if (!match) return next();
-    if (!isAuthenticated(req)) return res.status(401).json({ error: 'Please log in again.' });
-    if (!requireVersion(req, res, match[1])) return;
+    if (!await isAuthenticated(req)) return res.status(401).json({ error: 'Please log in again.' });
+    if (!await requireVersion(req, res, match[1])) return;
     next();
 });
 
-function requireCronAuth(req, res, next) {
-    const expected = getCronSecret();
+async function requireCronAuth(req, res, next) {
+    const expected = await getCronSecret();
     const authHeader = req.get('authorization') || '';
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const provided = bearer || req.get('x-cron-secret') || '';
@@ -1124,26 +1089,26 @@ app.post('/api/admin/login', adminLoginLimiter, async (req, res) => {
         return res.status(400).json({ error: 'Username and password are required.' });
     }
     if (username !== process.env.ADMIN_USERNAME) {
-        storage.record('Login failed');
+        await storage.record('Login failed');
         return res.status(401).json({ error: 'Invalid credentials.' });
     }
     try {
-        const passwordHash = getAdminPasswordHash();
+        const passwordHash = await getAdminPasswordHash();
         if (!passwordHash) {
             return res.status(500).json({ error: 'Admin password is not configured.' });
         }
 
         const match = await bcrypt.compare(password, passwordHash);
         if (!match) {
-            storage.record('Login failed');
+            await storage.record('Login failed');
             return res.status(401).json({ error: 'Invalid credentials.' });
         }
         await new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
         req.session.isAdmin = true;
-        req.session.authVersion = authVersion();
+        req.session.authVersion = crypto.createHash('sha256').update(passwordHash).digest('hex');
         req.session.csrfToken = crypto.randomBytes(32).toString('hex');
         await new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
-        storage.record('Signed in');
+        await storage.record('Signed in');
         res.json({ success: true, csrfToken: req.session.csrfToken, message: 'Logged in successfully.' });
     } catch (err) {
         console.error('Login error:', err);
@@ -1152,7 +1117,7 @@ app.post('/api/admin/login', adminLoginLimiter, async (req, res) => {
 });
 
 // Logout
-app.post('/api/admin/logout', (req, res) => {
+app.post('/api/admin/logout', async (req, res) => {
     req.session.destroy(error => {
         if (error) return adminError(res, error, 'Unable to log out.');
         res.clearCookie('portfolio.sid', { httpOnly: true, sameSite: 'lax', secure: isProduction });
@@ -1161,24 +1126,25 @@ app.post('/api/admin/logout', (req, res) => {
 });
 
 // Session check
-app.get('/api/admin/check', (req, res) => {
-    res.json({ authenticated: isAuthenticated(req), csrfToken: req.session.csrfToken });
+app.get('/api/admin/check', async (req, res) => {
+    res.json({ authenticated: await isAuthenticated(req), csrfToken: req.session.csrfToken });
 });
 
-app.get('/api/admin/subscriptions', requireAuth, (req, res) => {
-    setVersion(res, 'subscriptions');
-    const data = sanitizeSubscriptionsData(getSubscriptionsData());
+app.get('/api/admin/subscriptions', requireAuth, async (req, res) => {
+    const row = await storage.read('subscriptions');
+    await setVersion(res, 'subscriptions', row);
+    const data = sanitizeSubscriptionsData(mergeDefaults(DEFAULT_SUBSCRIPTIONS_DATA, row.data));
     res.json(decorateSubscriptionsData(data));
 });
 
-app.put('/api/admin/subscriptions', requireAuth, (req, res) => {
+app.put('/api/admin/subscriptions', requireAuth, async (req, res) => {
     try {
         if (reminderScanRunning) throw Object.assign(new Error('A reminder check is running. Try saving again shortly.'), { status: 409 });
         const input = validateSubscriptions(req.body);
-        const data = sanitizeSubscriptionsData({ ...input, reminderHistory: getSubscriptionsData().reminderHistory });
-        storage.save('subscriptions', data);
-        setVersion(res, 'subscriptions');
-        storage.record('Saved subscriptions');
+        const data = sanitizeSubscriptionsData({ ...input, reminderHistory: (await getSubscriptionsData()).reminderHistory });
+        const saved = await storage.save('subscriptions', data, undefined, req.previousVersion);
+        await setVersion(res, 'subscriptions', saved);
+        await storage.record('Saved subscriptions');
         res.json({
             success: true,
             message: 'Subscriptions updated successfully.',
@@ -1202,8 +1168,8 @@ app.post('/api/admin/subscriptions/reminders/run', requireAuth, async (req, res)
 
 app.post('/api/admin/subscriptions/test-email', requireAuth, async (req, res) => {
     try {
-        const data = sanitizeSubscriptionsData(getSubscriptionsData());
-        const recipientEmail = cleanString(req.body?.recipientEmail, 320) || data.settings.recipientEmail || getEmailConfig().to;
+        const data = sanitizeSubscriptionsData(await getSubscriptionsData());
+        const recipientEmail = cleanString(req.body?.recipientEmail, 320) || data.settings.recipientEmail || (await getEmailConfig()).to;
         if (!recipientEmail) {
             return res.status(400).json({ error: 'No reminder recipient email is configured.' });
         }
@@ -1221,30 +1187,25 @@ app.post('/api/admin/subscriptions/test-email', requireAuth, async (req, res) =>
     }
 });
 
-app.get('/api/admin/settings', requireAuth, (req, res) => {
-    setVersion(res, 'settings');
-    res.json(getAdminSettingsResponse());
+app.get('/api/admin/settings', requireAuth, async (req, res) => {
+    const row = await storage.read('settings');
+    await setVersion(res, 'settings', row);
+    res.json(await getAdminSettingsResponse(mergeDefaults(DEFAULT_SETTINGS, row.data)));
 });
 
-app.put('/api/admin/settings', requireAuth, (req, res) => {
+app.put('/api/admin/settings', requireAuth, async (req, res) => {
     try {
         const input = validate('settings', req.body);
-        const currentSettings = getSettings();
+        const currentSettings = await getSettings();
         const nextSettings = sanitizeSettings(input, currentSettings);
-        storage.save('settings', nextSettings);
-
-        const password = input.email.password;
-        if (password) {
-            const secrets = getSecrets();
-            secrets.emailPassword = password;
-            saveSecrets(secrets);
-        }
-        setVersion(res, 'settings');
-        storage.record('Saved settings');
+        const patch = input.email.password ? { emailPassword: input.email.password } : undefined;
+        const saved = await storage.save('settings', nextSettings, undefined, req.previousVersion, patch);
+        await setVersion(res, 'settings', saved);
+        await storage.record('Saved settings');
         res.json({
             success: true,
             message: 'Settings updated successfully.',
-            settings: getAdminSettingsResponse(),
+            settings: await getAdminSettingsResponse(nextSettings),
         });
     } catch (err) {
         console.error('Error saving settings:', err.message);
@@ -1252,17 +1213,18 @@ app.put('/api/admin/settings', requireAuth, (req, res) => {
     }
 });
 
-app.get('/api/admin/site', requireAuth, (req, res) => {
-    setVersion(res, 'site');
-    res.json(getSite());
+app.get('/api/admin/site', requireAuth, async (req, res) => {
+    const row = await storage.read('site');
+    await setVersion(res, 'site', row);
+    res.json(mergeDefaults(DEFAULT_SITE, row.data));
 });
 
-app.put('/api/admin/site', requireAuth, (req, res) => {
+app.put('/api/admin/site', requireAuth, async (req, res) => {
     try {
         const site = sanitizeSite(validateSite(req.body));
-        storage.save('site', site);
-        setVersion(res, 'site');
-        storage.record('Saved site configuration');
+        const saved = await storage.save('site', site, undefined, req.previousVersion);
+        await setVersion(res, 'site', saved);
+        await storage.record('Saved site configuration');
         res.json({
             success: true,
             message: 'Public site configuration updated successfully.',
@@ -1287,7 +1249,7 @@ app.post('/api/admin/password', requireAuth, adminLoginLimiter, async (req, res)
     }
 
     try {
-        const passwordHash = getAdminPasswordHash();
+        const passwordHash = await getAdminPasswordHash();
         if (!passwordHash) {
             return res.status(500).json({ error: 'Admin password is not configured.' });
         }
@@ -1297,15 +1259,14 @@ app.post('/api/admin/password', requireAuth, adminLoginLimiter, async (req, res)
             return res.status(400).json({ error: 'Current password is incorrect.' });
         }
 
-        const secrets = getSecrets();
-        secrets.adminPasswordHash = await bcrypt.hash(newPassword, 12);
-        saveSecrets(secrets);
+        const adminPasswordHash = await bcrypt.hash(newPassword, 12);
+        await storage.patchSecrets({ adminPasswordHash }, null, passwordHash);
         await new Promise((resolve, reject) => req.session.regenerate(error => error ? reject(error) : resolve()));
         req.session.isAdmin = true;
-        req.session.authVersion = authVersion();
+        req.session.authVersion = await authVersion();
         req.session.csrfToken = crypto.randomBytes(32).toString('hex');
         await new Promise((resolve, reject) => req.session.save(error => error ? reject(error) : resolve()));
-        storage.record('Password changed', 'Other sessions revoked');
+        await storage.record('Password changed', 'Other sessions revoked');
         res.json({ success: true, csrfToken: req.session.csrfToken, message: 'Admin password updated successfully.' });
     } catch (err) {
         console.error('Password reset error:', err.message);
@@ -1349,7 +1310,7 @@ app.post('/api/admin/uploads/:type', requireAuth, express.raw({
         fs.writeFileSync(fullPath, encoded, { flag: 'wx' });
 
         const publicPath = `assets/uploads/${group}/${fileName}`;
-        storage.record('Uploaded image', publicPath);
+        await storage.record('Uploaded image', publicPath);
         res.json({ success: true, path: publicPath, width: info.width, height: info.height, bytes: encoded.length });
     } catch (err) {
         console.error('Image upload error:', err.message);
@@ -1358,25 +1319,27 @@ app.post('/api/admin/uploads/:type', requireAuth, express.raw({
 });
 
 // Update portfolio section (protected)
-app.get('/api/admin/portfolio/:section', requireAuth, (req, res) => {
+app.get('/api/admin/portfolio/:section', requireAuth, async (req, res) => {
     try {
         const section = req.params.section;
         if (!PORTFOLIO_SECTIONS.includes(section)) return res.status(404).json({ error: 'Section not found.' });
-        setVersion(res, section);
-        res.json(JSON.parse(fs.readFileSync(storage.fileFor(section), 'utf8')));
+        const row = await storage.read(section);
+        await setVersion(res, section, row);
+        if (row.data === undefined) throw new Error('Missing section');
+        res.json(row.data);
     } catch (error) { adminError(res, error, 'Error loading this section.'); }
 });
 
-app.put('/api/admin/portfolio/:section', requireAuth, (req, res) => {
+app.put('/api/admin/portfolio/:section', requireAuth, async (req, res) => {
     const section = req.params.section;
     if (!PORTFOLIO_SECTIONS.includes(section)) {
         return res.status(404).json({ error: 'Section not found.' });
     }
     try {
         const data = validate(section, req.body);
-        storage.save(section, data);
-        setVersion(res, section);
-        storage.record('Saved content', section);
+        const saved = await storage.save(section, data, undefined, req.previousVersion);
+        await setVersion(res, section, saved);
+        await storage.record('Saved content', section);
         res.json({ success: true, data, message: `${section} updated successfully.` });
     } catch (err) {
         console.error(`Error writing ${section}.json:`, err.message);
@@ -1385,7 +1348,7 @@ app.put('/api/admin/portfolio/:section', requireAuth, (req, res) => {
 });
 /*======= END ADMIN PANEL =======*/
 
-function imageReferences() {
+async function imageReferences(live, includeHistory = true) {
     const references = new Map();
     function visit(value, owner) {
         if (typeof value === 'string') {
@@ -1401,16 +1364,17 @@ function imageReferences() {
         } else if (Array.isArray(value)) value.forEach(item => visit(item, owner));
         else if (isPlainObject(value)) Object.values(value).forEach(item => visit(item, owner));
     }
-    for (const section of CONTENT_SECTIONS) {
-        const file = storage.fileFor(section);
-        if (fs.existsSync(file)) visit(JSON.parse(fs.readFileSync(file, 'utf8')), section);
+    live ||= await storage.all(CONTENT_SECTIONS);
+    if (includeHistory && CONTENT_SECTIONS.some(key => live[key] === undefined)) throw new Error('Incomplete media ownership information');
+    for (const [section, data] of Object.entries(live)) visit(data, section);
+    if (includeHistory) {
+        for (const revision of await storage.revisions(true)) visit(revision.data, 'revision history');
     }
-    for (const revision of storage.revisions()) visit(storage.readRevision(revision.id).data, 'revision history');
     return references;
 }
 
-function mediaFiles() {
-    const references = imageReferences();
+async function mediaFiles() {
+    const references = await imageReferences();
     const files = [];
     for (const group of UPLOAD_GROUPS) {
         const dir = path.join(UPLOADS_DIR, group);
@@ -1429,107 +1393,108 @@ function mediaFiles() {
     return files.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-app.get('/api/admin/media', requireAuth, (req, res) => res.json({ files: mediaFiles() }));
+app.get('/api/admin/media', requireAuth, async (req, res) => res.json({ files: await mediaFiles() }));
 
-app.delete('/api/admin/media/:group/:name', requireAuth, (req, res) => {
+app.delete('/api/admin/media/:group/:name', requireAuth, async (req, res) => {
     const imagePath = `assets/uploads/${req.params.group}/${req.params.name}`;
-    const item = mediaFiles().find(file => file.path === imagePath);
+    const item = (await mediaFiles()).find(file => file.path === imagePath);
     if (!item) return res.status(404).json({ error: 'Image not found.' });
     if (item.usedBy.length) return res.status(409).json({ error: 'This image is used by saved content or recovery history.' });
     fs.unlinkSync(path.join(UPLOADS_DIR, item.group, item.name));
-    storage.record('Deleted unused image', item.path);
+    await storage.record('Deleted unused image', item.path);
     res.json({ success: true });
 });
 
-app.get('/api/admin/revisions', requireAuth, (req, res) => res.json({ revisions: storage.revisions() }));
-app.get('/api/admin/revisions/:id', requireAuth, (req, res) => {
-    try { res.json(storage.readRevision(req.params.id)); } catch (error) { adminError(res, error, 'Unable to load revision.'); }
+app.get('/api/admin/revisions', requireAuth, async (req, res) => res.json({ revisions: await storage.revisions() }));
+app.get('/api/admin/revisions/:id', requireAuth, async (req, res) => {
+    try { res.json(await storage.readRevision(req.params.id)); } catch (error) { adminError(res, error, 'Unable to load revision.'); }
 });
-app.post('/api/admin/revisions/:id/restore', requireAuth, (req, res) => {
+app.post('/api/admin/revisions/:id/restore', requireAuth, async (req, res) => {
     try {
-        const revision = storage.readRevision(req.params.id);
-        if (!requireVersion(req, res, revision.section)) return;
+        const revision = await storage.readRevision(req.params.id);
+        if (!await requireVersion(req, res, revision.section)) return;
         if (revision.section === 'subscriptions' && reminderScanRunning) return res.status(409).json({ error: 'A reminder check is running. Try again shortly.' });
         let data;
         if (revision.section === 'site') data = sanitizeSite(validateSite(revision.data));
-        else if (revision.section === 'subscriptions') data = sanitizeSubscriptionsData({ ...validateSubscriptions(revision.data), reminderHistory: getSubscriptionsData().reminderHistory });
+        else if (revision.section === 'subscriptions') data = sanitizeSubscriptionsData({ ...validateSubscriptions(revision.data), reminderHistory: (await getSubscriptionsData()).reminderHistory });
         else data = validate(revision.section, revision.data);
-        storage.save(revision.section, data, 'Before restore');
-        storage.record('Restored revision', revision.section);
-        setVersion(res, revision.section);
+        const saved = await storage.save(revision.section, data, 'Before restore', req.previousVersion);
+        await storage.record('Restored revision', revision.section);
+        await setVersion(res, revision.section, saved);
         res.json({ success: true, section: revision.section });
     } catch (error) { adminError(res, error, 'Unable to restore revision.'); }
 });
 
-app.post('/api/admin/backups', requireAuth, (req, res) => {
-    const ids = CONTENT_SECTIONS.map(section => storage.snapshot(section, 'Manual snapshot')).filter(Boolean);
-    storage.record('Created recovery snapshot', `${ids.length} sections`);
+app.post('/api/admin/backups', requireAuth, async (req, res) => {
+    const ids = await storage.snapshots(CONTENT_SECTIONS);
+    await storage.record('Created recovery snapshot', `${ids.length} sections`);
     res.json({ success: true, count: ids.length });
 });
 
-app.get('/api/admin/backup/export', requireAuth, (req, res) => {
-    const data = {};
-    for (const section of CONTENT_SECTIONS) {
-        if (fs.existsSync(storage.fileFor(section))) data[`${section}.json`] = JSON.parse(fs.readFileSync(storage.fileFor(section), 'utf8'));
-    }
-    const files = mediaFiles();
+app.get('/api/admin/backup/export', requireAuth, async (req, res) => {
+    const content = await storage.all(CONTENT_SECTIONS);
+    const data = Object.fromEntries(CONTENT_SECTIONS.map(key => [key + '.json', content[key]]));
+    const files = await mediaFiles();
     if (files.reduce((total, item) => total + item.bytes, 0) > 100 * 1024 * 1024) return res.status(413).json({ error: 'Media exceeds 100 MB. Back up the data and uploads directories on your server.' });
     const uploads = files.map(item => ({ path: item.path, base64: fs.readFileSync(path.join(UPLOADS_DIR, item.group, item.name)).toString('base64') }));
     res.attachment(`portfolio-backup-${new Date().toISOString().slice(0, 10)}.json`).json({ format: 'portfolio-backup', version: 1, createdAt: new Date().toISOString(), data, uploads });
 });
 
 app.post('/api/admin/settings/verify-email', requireAuth, async (req, res) => {
-    const config = getEmailConfig();
-    const version = resourceVersion('settings').version;
+    const config = await getEmailConfig();
+    const version = (await resourceVersion('settings')).version;
     if (!config.user || !config.pass) return res.status(400).json({ error: 'Save your SMTP credentials first.' });
     const transporter = nodemailer.createTransport({ host: config.host, port: config.port, secure: config.secure, auth: { user: config.user, pass: config.pass }, connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000 });
     try {
         await transporter.verify();
-        writeAtomic(path.join(DATA_DIR, 'smtp-check.json'), { checkedAt: new Date().toISOString(), version, success: true });
-        storage.record('Verified SMTP connection');
+        await storage.write('smtp-check', { checkedAt: new Date().toISOString(), version, success: true });
+        await storage.record('Verified SMTP connection');
         res.json({ success: true, message: 'SMTP connection and authentication verified.' });
     } catch (error) {
-        writeAtomic(path.join(DATA_DIR, 'smtp-check.json'), { checkedAt: new Date().toISOString(), success: false });
+        await storage.write('smtp-check', { checkedAt: new Date().toISOString(), success: false });
         adminError(res, error, 'SMTP verification failed. Check your saved host, port, username, and password.');
     } finally { transporter.close(); }
 });
 
-app.get('/api/admin/dashboard', requireAuth, (req, res) => {
+app.get('/api/admin/dashboard', requireAuth, async (req, res) => {
     const issues = [];
     const counts = {};
     const sections = {};
+    const live = {};
     for (const section of CONTENT_SECTIONS) {
-        sections[section] = resourceVersion(section);
         try {
-            const value = JSON.parse(fs.readFileSync(storage.fileFor(section), 'utf8'));
+            const row = await storage.read(section);
+            sections[section] = await resourceVersion(section, row);
+            if (row.data === undefined) throw new Error('Missing section');
+            const value = live[section] = row.data;
             if (Array.isArray(value)) counts[section] = value.length;
             if (section === 'resume') counts.resume = ['experience', 'education', 'certifications', 'honors', 'research'].reduce((count, key) => count + (value[key]?.length || 0), 0);
             if (section === 'projects') value.filter(project => !project.image).forEach(project => issues.push({ section, message: `${project.title}: missing project image` }));
             if (section === 'profile' && !value.meta?.description) issues.push({ section, message: 'Add a search description for your portfolio.' });
-        } catch { issues.push({ section, message: `${section}: content file is missing or invalid.` }); }
+        } catch { issues.push({ section, message: `${section}: content is missing or invalid.` }); }
     }
-    const email = getEmailConfig();
+    const email = await getEmailConfig();
     const emailReady = !!(email.host && email.user && email.pass && email.to);
-    const smtpCheck = readJsonFile(path.join(DATA_DIR, 'smtp-check.json'), {});
-    const subscriptions = decorateSubscriptionsData(sanitizeSubscriptionsData(getSubscriptionsData()));
+    const smtpCheck = (await storage.read('smtp-check')).data || {};
+    const subscriptions = decorateSubscriptionsData(sanitizeSubscriptionsData(await getSubscriptionsData()));
     if (!emailReady) issues.push({ section: 'settings', message: 'SMTP configuration is incomplete.' });
     if (subscriptions.summary.expired) issues.push({ section: 'subscriptions', message: `${subscriptions.summary.expired} subscription(s) past renewal.` });
-    const images = imageReferences();
+    const images = await imageReferences(live, false);
     for (const [imagePath, owners] of images) {
         if (!imagePath.startsWith('assets/')) continue;
         if (owners.every(owner => owner === 'revision history')) continue;
         const file = imagePath.startsWith('assets/uploads/') ? path.join(UPLOADS_DIR, imagePath.slice('assets/uploads/'.length)) : path.join(PUBLIC_DIR, imagePath);
         if (!fs.existsSync(file)) issues.push({ section: owners[0], message: `Missing image: ${imagePath}` });
     }
-    const links = readJsonFile(path.join(DATA_DIR, 'link-check.json'), { results: [] });
+    const links = (await storage.read('link-check')).data || { results: [] };
     for (const result of links.results.filter(item => (item.status === 404 || item.status === 410) && links.versions?.[item.section] === sections[item.section]?.version)) {
         issues.push({ section: result.section, message: `${result.label}: link returned ${result.status}` });
     }
     res.json({ counts, sections, issues, subscriptions: subscriptions.summary,
         upcoming: subscriptions.subscriptions.filter(item => item.status === 'active').sort((a, b) => a.renewalDate.localeCompare(b.renewalDate)).slice(0, 6),
         email: { configured: emailReady, verified: Boolean(smtpCheck.success && smtpCheck.version === sections.settings.version), checkedAt: smtpCheck.checkedAt || null },
-        automation: { ...readJsonFile(AUTOMATION_FILE, {}), configured: !!getCronSecret() },
-        latestRevision: storage.revisions()[0] || null, activity: storage.activity().slice(0, 30), links,
+        automation: { ...(await storage.read('automation')).data, configured: !!(await getCronSecret()) },
+        latestRevision: (await storage.revisions())[0] || null, activity: (await storage.activity()).slice(0, 30), links,
     });
 });
 
@@ -1541,8 +1506,8 @@ app.post('/api/admin/links/check', requireAuth, rateLimit({ windowMs: 60000, lim
         if (safe && links.size < 24) links.set(safe, { url: safe, section, label });
     }
     for (const section of ['profile', 'contact', 'projects', 'resume']) {
-        versions[section] = resourceVersion(section).version;
-        const data = JSON.parse(fs.readFileSync(storage.fileFor(section), 'utf8'));
+        const { version, data } = await storage.read(section);
+        versions[section] = version;
         for (const item of data.socialLinks || []) add(item.url, section, item.platform);
         if (section === 'projects') for (const item of data) { add(item.liveUrl, section, `${item.title} website`); add(item.repoUrl, section, `${item.title} source`); }
         for (const item of data.research || []) add(item.publicationUrl, section, item.publicationTitle || item.title);
@@ -1556,8 +1521,8 @@ app.post('/api/admin/links/check', requireAuth, rateLimit({ windowMs: 60000, lim
         })));
     }
     const report = { checkedAt: new Date().toISOString(), results, versions };
-    writeAtomic(path.join(DATA_DIR, 'link-check.json'), report);
-    storage.record('Checked public links', `${results.length} links checked`);
+    await storage.write('link-check', report);
+    await storage.record('Checked public links', `${results.length} links checked`);
     res.json(report);
 });
 
@@ -1569,9 +1534,9 @@ app.use((error, req, res, next) => {
 });
 
 // Passenger imports the startup file instead of running it as Node's main module.
-if (require.main === module || globalThis.PhusionPassenger) app.listen(PORT, () => {
+if (require.main === module || globalThis.PhusionPassenger) app.listen(PORT, process.env.BIND_HOST || undefined, () => {
     console.log(`Server is running on port ${PORT}`);
 });
 
-module.exports = { app, sessionStore, getDueSubscriptionReminders, runSubscriptionReminderScan };
+module.exports = { app, pool, sessionStore, getDueSubscriptionReminders, runSubscriptionReminderScan };
 

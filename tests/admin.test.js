@@ -9,7 +9,8 @@ const bcrypt = require('bcryptjs');
 const sharp = require('sharp');
 const nodemailer = require('nodemailer');
 
-let root, server, base, admin, exported;
+let root, server, base, admin, exported, pool;
+const useMySQL = process.env.PORTFOLIO_TEST_MYSQL === '1';
 let emailCalls = [];
 let releaseEmail;
 let releaseVerification;
@@ -82,7 +83,20 @@ before(async () => {
             return true;
         }, close() {},
     }));
-    const { app } = require('../server');
+    if (useMySQL) {
+        assert.match(process.env.DB_NAME || '', /^portfolio_test_[a-z0-9_]+$/);
+        const { connect } = require('../lib/mysql-storage');
+        const { importData } = require('../scripts/import-data');
+        const db = connect();
+        try {
+            const schema = fs.readFileSync(path.join(__dirname, '../scripts/schema.sql'), 'utf8');
+            for (const statement of schema.split(';').filter(s => s.trim())) await db.query(statement);
+            await importData(db, data);
+            await assert.rejects(importData(db, data), /already contains/);
+        } finally { await db.end(); }
+    }
+    const { app, pool: runtimePool } = require('../server');
+    pool = runtimePool;
     server = app.listen(0, '127.0.0.1');
     await new Promise(resolve => server.once('listening', resolve));
     base = `http://127.0.0.1:${server.address().port}`;
@@ -91,6 +105,7 @@ before(async () => {
 
 after(async () => {
     if (server) await new Promise(resolve => server.close(resolve));
+    if (pool) await pool.end();
     mock.restoreAll();
     assert.ok(path.resolve(root).startsWith(path.join(os.tmpdir(), 'portfolio-admin-test-')));
     fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
@@ -133,11 +148,11 @@ test('login rotates sessions and all admin mutations need CSRF and same origin',
 });
 
 test('invalid content returns field errors without changing data or creating a revision', async () => {
-    const before = fs.readFileSync(path.join(process.env.DATA_DIR, 'skills.json'), 'utf8');
+    const before = (await admin.request('GET', '/api/admin/portfolio/skills')).data;
     const result = await admin.save('skills', [{ name: 'Bad', percentage: -5 }]);
     assert.equal(result.status, 400);
     assert.equal(result.data.fields[0].path, '0.percentage');
-    assert.equal(fs.readFileSync(path.join(process.env.DATA_DIR, 'skills.json'), 'utf8'), before);
+    assert.deepEqual((await admin.request('GET', '/api/admin/portfolio/skills')).data, before);
     assert.equal((await admin.request('GET', '/api/admin/revisions')).data.revisions.length, 0);
 });
 
@@ -315,4 +330,14 @@ test('password changes revoke other sessions and rotate the current CSRF token',
     assert.equal(changed.status, 200); assert.notEqual(changed.data.csrfToken, token);
     assert.equal((await admin.request('GET', '/api/admin/dashboard')).status, 200);
     assert.equal((await second.request('GET', '/api/admin/dashboard')).status, 401);
+});
+
+test('two saves with the same version cannot both succeed', async () => {
+    const url = '/api/admin/portfolio/skills';
+    const before = await admin.request('GET', url);
+    const results = await Promise.all([50, 95].map(percentage =>
+        admin.save('skills', [{ name: 'Concurrent', percentage }], before.headers.get('x-data-version'))));
+    assert.deepEqual(results.map(result => result.status).sort(), [200, 409]);
+    const winner = results.find(result => result.status === 200);
+    assert.deepEqual((await admin.request('GET', url)).data, winner.data.data);
 });

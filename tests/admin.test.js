@@ -146,7 +146,7 @@ test('an unavailable editor can retry without reloading a healthy draft or dashb
         byId('p-name').value = 'Unpublished';
         failed = false;
         byId('workspace-load').querySelector('button').click();
-        await waitFor(() => !byId('workspace-load').textContent);
+        await waitFor(() => !byId('workspace-load').textContent && byId('overview-health').children.length > 0);
         assert.equal(byId('panel-skills').inert, false);
         assert.equal(byId('p-name').value, 'Unpublished');
         assert.equal(byId('preview-btn').disabled, false);
